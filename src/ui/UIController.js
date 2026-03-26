@@ -174,6 +174,27 @@ export class UIController {
             });
         }
 
+        const resetBaseBtn = document.getElementById('reset-base-transform-btn');
+        if (resetBaseBtn) {
+            resetBaseBtn.addEventListener('click', () => {
+                this.onResetBaseTransform?.();
+            });
+        }
+
+        const undoBtn = document.getElementById('undo-btn');
+        if (undoBtn) {
+            undoBtn.addEventListener('click', () => {
+                this.onUndo?.();
+            });
+        }
+
+        const redoBtn = document.getElementById('redo-btn');
+        if (redoBtn) {
+            redoBtn.addEventListener('click', () => {
+                this.onRedo?.();
+            });
+        }
+
         // MuJoCo simulation control buttons
         const mujocoResetBtn = document.getElementById('mujoco-reset-btn-bar');
         if (mujocoResetBtn) {
@@ -449,6 +470,44 @@ export class UIController {
     }
 
     /**
+     * Setup move-along-axis option
+     */
+    setupMoveAlongAxisControls() {
+        const toggleBtn = document.getElementById('move-along-axis-toggle');
+        const xBtn = document.getElementById('move-along-axis-x');
+        const yBtn = document.getElementById('move-along-axis-y');
+        const zBtn = document.getElementById('move-along-axis-z');
+        if (!toggleBtn || !xBtn || !yBtn || !zBtn) return;
+
+        const applyAxisActive = (axis) => {
+            const setBtn = (btn, active) => {
+                btn.classList.toggle('active', !!active);
+                btn.setAttribute('data-checked', active ? 'true' : 'false');
+            };
+            setBtn(xBtn, axis === 'X');
+            setBtn(yBtn, axis === 'Y');
+            setBtn(zBtn, axis === 'Z');
+            this.sceneManager?.setMoveAlongAxisAxis?.(axis);
+        };
+
+        const isChecked = toggleBtn.getAttribute('data-checked') === 'true';
+        toggleBtn.classList.toggle('active', isChecked);
+        this.sceneManager?.setMoveAlongAxisEnabled?.(isChecked);
+
+        xBtn.addEventListener('click', () => applyAxisActive('X'));
+        yBtn.addEventListener('click', () => applyAxisActive('Y'));
+        zBtn.addEventListener('click', () => applyAxisActive('Z'));
+
+        toggleBtn.addEventListener('click', () => {
+            const cur = toggleBtn.getAttribute('data-checked') === 'true';
+            const next = !cur;
+            toggleBtn.setAttribute('data-checked', next.toString());
+            toggleBtn.classList.toggle('active', next);
+            this.sceneManager?.setMoveAlongAxisEnabled?.(next);
+        });
+    }
+
+    /**
      * Setup shadow toggle button
      */
     setupShadowToggle() {
@@ -512,17 +571,62 @@ export class UIController {
         this.onAngleUnitChanged = callbacks.onAngleUnitChanged;
         this.onIgnoreLimitsChanged = callbacks.onIgnoreLimitsChanged;
         this.onResetJoints = callbacks.onResetJoints;
+        this.onResetBaseTransform = callbacks.onResetBaseTransform;
         this.onMujocoReset = callbacks.onMujocoReset;
         this.onMujocoToggleSimulate = callbacks.onMujocoToggleSimulate;
+        this.onUndo = callbacks.onUndo;
+        this.onRedo = callbacks.onRedo;
 
         this.setupControlPanel();
+        this.setupVisualOptionsDropdown();
         this.setupThemeToggle(callbacks.onThemeChanged);
         this.setupLanguageToggle(callbacks.onLanguageChanged);
         this.setupPanelCloseButtons();
         this.setupAxesToggle();
         this.setupJointAxesToggle();
+        this.setupMoveAlongAxisControls();
         this.setupShadowToggle();
         this.setupLightingToggle();
+        this.setupTcpPathVizToggle();
+    }
+
+    setupTcpPathVizToggle() {
+        const btn = document.getElementById('toggle-tcp-path-viz');
+        if (!btn) return;
+
+        const toggle = () => {
+            const isActive = btn.classList.contains('active');
+            const newState = !isActive;
+            if (newState) btn.classList.add('active');
+            else btn.classList.remove('active');
+            btn.setAttribute('data-checked', newState.toString());
+            window.app?.cartesianPathController?.onTcpPathVizToggled?.(newState);
+        };
+
+        btn.addEventListener('click', toggle);
+    }
+
+    setupVisualOptionsDropdown() {
+        const wrap = document.getElementById('visual-options-dropdown');
+        const trigger = document.getElementById('visual-options-trigger');
+        if (!wrap || !trigger) return;
+
+        const setOpen = (open) => {
+            wrap.classList.toggle('open', open);
+            trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+        };
+
+        trigger.addEventListener('click', () => {
+            setOpen(!wrap.classList.contains('open'));
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!wrap.contains(e.target)) setOpen(false);
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && wrap.classList.contains('open')) setOpen(false);
+        });
     }
 
     /**

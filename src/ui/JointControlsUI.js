@@ -3,87 +3,20 @@
  * Responsible for creating and managing joint control sliders and input fields
  */
 import { ModelLoaderFactory } from '../loaders/ModelLoaderFactory.js';
+// import { setupBaseLinkControls } from './BaseLinkControls.js';
 import { XMLUpdater } from '../utils/XMLUpdater.js';
+import * as THREE from 'three';
 
 export class JointControlsUI {
     constructor(sceneManager) {
         this.sceneManager = sceneManager;
         this.angleUnit = 'rad';
         this.initialJointValues = new Map(); // Save initial joint positions when model loads
-        this.codeEditorManager = null; // Code editor manager reference
-        this.isUpdatingFromEditor = false; // Flag to prevent circular updates
-    }
-
-    /**
-     * Set code editor manager reference
-     */
-    setCodeEditorManager(codeEditorManager) {
-        this.codeEditorManager = codeEditorManager;
-    }
-
-    /**
-     * Update XML content in editor (URDF format only)
-     */
-    updateEditorXML(jointName, limits) {
-        // If updating from editor, skip
-        if (this.isUpdatingFromEditor) {
-            return;
-        }
-
-        if (!this.codeEditorManager) {
-            return;
-        }
-
-        const editor = this.codeEditorManager.getEditor();
-        if (!editor) {
-            return;
-        }
-
-        // Get current editor content
-        const currentContent = editor.getValue();
-        if (!currentContent || currentContent.trim().length === 0) {
-            return;
-        }
-
-        // Check if URDF format (contains <robot> tag)
-        if (!currentContent.includes('<robot')) {
-            return;
-        }
-
-        // Set flag to prevent circular updates
-        this.isUpdatingFromEditor = true;
-
-        try {
-            // Use XMLUpdater to update XML
-            const updatedXML = XMLUpdater.updateURDFJointLimits(currentContent, jointName, limits);
-
-            // If content changed, update editor
-            if (updatedXML !== currentContent) {
-                // Save cursor position
-                const cursorPos = editor.view.state.selection.main.head;
-
-                // Update content
-                editor.setValue(updatedXML);
-
-                // Restore cursor position (if possible)
-                try {
-                    const maxPos = editor.view.state.doc.length;
-                    const newPos = Math.min(cursorPos, maxPos);
-                    editor.view.dispatch({
-                        selection: { anchor: newPos, head: newPos }
-                    });
-                } catch (e) {
-                    // Ignore cursor restoration errors
-                }
-            }
-        } catch (error) {
-            console.error('Failed to update editor XML:', error);
-        } finally {
-            // Delay resetting flag to ensure editor onChange doesn't immediately trigger update
-            setTimeout(() => {
-                this.isUpdatingFromEditor = false;
-            }, 100);
-        }
+        this.initialBaseWorldPos = null;
+        this.initialBaseWorldQuat = null;
+        this.basePoseInputs = null;
+        this.basePoseYawTitle = null;
+        this._basePoseSyncing = false;
     }
 
     /**
@@ -95,10 +28,20 @@ export class JointControlsUI {
 
         container.innerHTML = '';
 
-        if (!model || !model.joints || model.joints.size === 0) {
+        if (!model || !model.threeObject) {
             const emptyState = document.createElement('div');
             emptyState.className = 'empty-state';
             emptyState.textContent = window.i18n.t('noModel');
+            container.appendChild(emptyState);
+            return;
+        }
+
+        this.createBasePoseControls(container, model);
+
+        if (!model.joints || model.joints.size === 0) {
+            const emptyState = document.createElement('div');
+            emptyState.className = 'empty-state';
+            emptyState.textContent = window.i18n.t('noControllableJoints') || window.i18n.t('noModel');
             container.appendChild(emptyState);
             return;
         }
@@ -118,16 +61,25 @@ export class JointControlsUI {
             return;
         }
 
-        // Save initial joint values when model loads
+        // Save initial joint values only once per model (stable reset baseline)
+        if (!model.userData) model.userData = {};
+        if (!model.userData.initialJointValues) {
+            const init = {};
+            model.joints.forEach((joint, name) => {
+                if (joint.type !== 'fixed') {
+                    const limits = joint.limits || {};
+                    const lower = limits.lower !== undefined ? limits.lower : -Math.PI;
+                    const upper = limits.upper !== undefined ? limits.upper : Math.PI;
+                    init[name] =
+                        joint.currentValue !== undefined ? joint.currentValue : (lower + upper) / 2;
+                }
+            });
+            model.userData.initialJointValues = init;
+        }
+
         this.initialJointValues.clear();
-        model.joints.forEach((joint, name) => {
-            if (joint.type !== 'fixed') {
-                const limits = joint.limits || {};
-                const lower = limits.lower !== undefined ? limits.lower : -Math.PI;
-                const upper = limits.upper !== undefined ? limits.upper : Math.PI;
-                const initialValue = joint.currentValue !== undefined ? joint.currentValue : (lower + upper) / 2;
-                this.initialJointValues.set(name, initialValue);
-            }
+        Object.entries(model.userData.initialJointValues).forEach(([name, value]) => {
+            this.initialJointValues.set(name, value);
         });
 
         model.joints.forEach((joint, name) => {
@@ -135,6 +87,233 @@ export class JointControlsUI {
             const control = this.createJointControl(joint, model);
             container.appendChild(control);
         });
+    }
+
+    createBasePoseControls(container, model) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'base-pose-control';
+        wrapper.style.marginBottom = '12px';
+
+        const title = document.createElement('div');
+        title.className = 'base-pose-title';
+        title.textContent = window.i18n?.t ? (window.i18n.t('property') + ' - Base') : 'Property - Base';
+        title.style.fontSize = '12px';
+        title.style.fontWeight = '600';
+        title.style.color = 'var(--text-secondary)';
+        title.style.marginBottom = '8px';
+        wrapper.appendChild(title);
+
+        const makeRow = () => {
+            const row = document.createElement('div');
+            row.style.display = 'grid';
+            row.style.gridTemplateColumns = 'auto 1fr auto 1fr auto';
+            row.style.gap = '8px';
+            row.style.alignItems = 'center';
+            row.style.marginBottom = '6px';
+            return row;
+        };
+
+        const makeInput = (key, step) => {
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.step = step;
+            input.value = '0';
+            input.style.width = '100%';
+            input.dataset.baseKey = key;
+            return input;
+        };
+
+        const angleStep = this.angleUnit === 'deg' ? '0.1' : '0.01';
+        const posStep = '0.001';
+
+        const posRow1 = makeRow();
+        const xLabel = document.createElement('span'); xLabel.textContent = 'X';
+        posRow1.appendChild(xLabel);
+        const xInput = makeInput('x', posStep); posRow1.appendChild(xInput);
+        const yLabel = document.createElement('span'); yLabel.textContent = 'Y';
+        posRow1.appendChild(yLabel);
+        const yInput = makeInput('y', posStep); posRow1.appendChild(yInput);
+        wrapper.appendChild(posRow1);
+
+        const posRow2 = document.createElement('div');
+        posRow2.style.display = 'grid';
+        posRow2.style.gridTemplateColumns = 'auto 1fr auto 1fr';
+        posRow2.style.gap = '8px';
+        posRow2.style.alignItems = 'center';
+        posRow2.style.marginBottom = '6px';
+        const zLabel = document.createElement('span'); zLabel.textContent = 'Z';
+        posRow2.appendChild(zLabel);
+        const zInput = makeInput('z', posStep); posRow2.appendChild(zInput);
+        wrapper.appendChild(posRow2);
+
+        const yawTitle = document.createElement('div');
+        yawTitle.style.fontSize = '11px';
+        yawTitle.style.color = 'var(--text-tertiary)';
+        yawTitle.style.marginTop = '8px';
+        yawTitle.style.marginBottom = '8px';
+        yawTitle.textContent = this.angleUnit === 'deg' ? 'Yaw (deg)' : 'Yaw (rad)';
+        wrapper.appendChild(yawTitle);
+        this.basePoseYawTitle = yawTitle;
+
+        const yawRow = document.createElement('div');
+        yawRow.style.display = 'grid';
+        yawRow.style.gridTemplateColumns = 'auto 1fr';
+        yawRow.style.gap = '8px';
+        yawRow.style.alignItems = 'center';
+        yawRow.style.marginBottom = '6px';
+        const yawLabel = document.createElement('span'); yawLabel.textContent = 'Yaw';
+        yawRow.appendChild(yawLabel);
+        const yawInput = makeInput('yaw', angleStep);
+        yawRow.appendChild(yawInput);
+        wrapper.appendChild(yawRow);
+
+        this.basePoseInputs = { x: xInput, y: yInput, z: zInput, yaw: yawInput };
+
+        const onChange = () => {
+            if (this._basePoseSyncing) return;
+            this.applyBasePoseFromInputs(model);
+        };
+
+        Object.values(this.basePoseInputs).forEach(inp => inp.addEventListener('change', onChange));
+
+        container.appendChild(wrapper);
+        this.syncBasePose(model);
+
+        // Capture initial base (world) transform for full reset
+        try {
+            if (model?.threeObject) {
+                this.initialBaseWorldPos = model.threeObject.getWorldPosition(new THREE.Vector3()).clone();
+                this.initialBaseWorldQuat = model.threeObject
+                    .getWorldQuaternion(new THREE.Quaternion())
+                    .clone()
+                    .normalize();
+            }
+        } catch (e) {}
+    }
+
+    resetBasePose(model) {
+        if (!model?.threeObject) return;
+        if (!this.initialBaseWorldPos || !this.initialBaseWorldQuat) return;
+
+        const obj = model.threeObject;
+        const parent = obj.parent;
+
+        if (parent && parent.isObject3D) {
+            const localPos = this.initialBaseWorldPos.clone();
+            parent.worldToLocal(localPos);
+            obj.position.copy(localPos);
+
+            const parentWorldQuat = parent.getWorldQuaternion(new THREE.Quaternion());
+            const localQuat = parentWorldQuat.clone().invert().multiply(this.initialBaseWorldQuat);
+            obj.quaternion.copy(localQuat);
+        } else {
+            obj.position.copy(this.initialBaseWorldPos);
+            obj.quaternion.copy(this.initialBaseWorldQuat);
+        }
+
+        obj.updateMatrixWorld(true);
+        this.syncBasePose(model);
+        this.sceneManager?.redraw?.();
+        this.sceneManager?.render?.();
+
+        if (this.sceneManager?.onMeasurementUpdate) {
+            this.sceneManager.onMeasurementUpdate();
+        }
+    }
+
+    syncBasePose(model) {
+        if (!model?.threeObject || !this.basePoseInputs) return;
+        this._basePoseSyncing = true;
+
+        try {
+            if (this.basePoseYawTitle) {
+                this.basePoseYawTitle.textContent = this.angleUnit === 'deg' ? 'Yaw (deg)' : 'Yaw (rad)';
+            }
+            const worldPos = model.threeObject.getWorldPosition(new THREE.Vector3());
+            const worldQuat = model.threeObject.getWorldQuaternion(new THREE.Quaternion());
+
+            const toDisplayAngle = (rad) => this.angleUnit === 'deg' ? (rad * 180 / Math.PI) : rad;
+            const toFixedAngle = () => this.angleUnit === 'deg' ? 2 : 3;
+
+            // Swap displayed Y/Z:
+            // - UI "Y" shows world Z
+            // - UI "Z" shows world Y
+            this.basePoseInputs.x.value = worldPos.x.toFixed(3);
+            this.basePoseInputs.y.value = worldPos.z.toFixed(3);
+            this.basePoseInputs.z.value = worldPos.y.toFixed(3);
+
+            // Yaw around world up (world Y). Compute from projected forward vector on XZ plane.
+            const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(worldQuat);
+            let yawRad = Math.atan2(forward.x, forward.z);
+            // Keep angle stable at boundaries (avoid -pi -> +pi flicker).
+            if (yawRad < -Math.PI) yawRad += Math.PI * 2;
+            if (yawRad > Math.PI) yawRad -= Math.PI * 2;
+
+            const d = toFixedAngle();
+            this.basePoseInputs.yaw.value = toDisplayAngle(yawRad).toFixed(d);
+            const angleStep = this.angleUnit === 'deg' ? '0.1' : '0.01';
+            this.basePoseInputs.yaw.step = angleStep;
+        } finally {
+            this._basePoseSyncing = false;
+        }
+    }
+
+    applyBasePoseFromInputs(model) {
+        if (!model?.threeObject || !this.basePoseInputs) return;
+        this._basePoseSyncing = true;
+
+        try {
+            const x = parseFloat(this.basePoseInputs.x.value);
+            // UI "Y" is world Z, UI "Z" is world Y (swapped)
+            const uiY = parseFloat(this.basePoseInputs.y.value);
+            const uiZ = parseFloat(this.basePoseInputs.z.value);
+
+            const yawRaw = parseFloat(this.basePoseInputs.yaw.value);
+
+            const toRad = (v) => this.angleUnit === 'deg' ? (v * Math.PI / 180) : v;
+            const yaw = toRad(yawRaw);
+
+            const targetWorldPos = new THREE.Vector3(x, uiZ, uiY);
+            // Replace only the world-Y yaw component, while preserving the current roll/pitch (tilt).
+            const obj = model.threeObject;
+            const worldQuatCurrent = obj.getWorldQuaternion(new THREE.Quaternion());
+
+            const worldUp = new THREE.Vector3(0, 1, 0);
+            const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(worldQuatCurrent);
+            let yawCurrent = Math.atan2(forward.x, forward.z);
+            if (yawCurrent < -Math.PI) yawCurrent += Math.PI * 2;
+            if (yawCurrent > Math.PI) yawCurrent -= Math.PI * 2;
+
+            const yawQuatCurrent = new THREE.Quaternion().setFromAxisAngle(worldUp, yawCurrent);
+            const restQuat = yawQuatCurrent.clone().invert().multiply(worldQuatCurrent);
+
+            const yawQuatTarget = new THREE.Quaternion().setFromAxisAngle(worldUp, yaw);
+            const targetWorldQuat = yawQuatTarget.multiply(restQuat);
+
+            const parent = obj.parent || this.sceneManager.scene;
+
+            const localPos = targetWorldPos.clone();
+            parent.worldToLocal(localPos);
+
+            const parentWorldQuat = parent.getWorldQuaternion(new THREE.Quaternion());
+            const localQuat = parentWorldQuat.clone().invert().multiply(targetWorldQuat);
+
+            obj.position.copy(localPos);
+            obj.quaternion.copy(localQuat);
+            obj.updateMatrixWorld(true);
+
+            if (this.sceneManager.constraintManager && model.constraints && model.constraints.size > 0) {
+                this.sceneManager.constraintManager.applyConstraints(model, null);
+            }
+
+            this.sceneManager.updateEnvironment();
+            this.sceneManager.redraw();
+            this.sceneManager.render();
+        } finally {
+            this._basePoseSyncing = false;
+        }
+
+        this.syncBasePose(model);
     }
 
     /**
@@ -253,9 +432,6 @@ export class JointControlsUI {
                 joint.limits.lower = valueInRad;
             }
 
-            // Sync to editor
-            this.updateEditorXML(joint.name, { lower: valueInRad });
-
             // If current value exceeds new limit, adjust to within limit
             const currentValue = parseFloat(slider.value);
             if (currentValue < valueInRad) {
@@ -300,9 +476,6 @@ export class JointControlsUI {
             if (joint.limits) {
                 joint.limits.upper = valueInRad;
             }
-
-            // Sync to editor
-            this.updateEditorXML(joint.name, { upper: valueInRad });
 
             // If current value exceeds new limit, adjust to within limit
             const currentValue = parseFloat(slider.value);
@@ -419,9 +592,6 @@ export class JointControlsUI {
                 } else {
                     joint.limits.effort = inputValue;
                 }
-
-                // Sync to editor
-                this.updateEditorXML(joint.name, { effort: inputValue });
             });
 
             // Velocity input event
@@ -452,9 +622,6 @@ export class JointControlsUI {
                 } else {
                     joint.limits.velocity = inputValue;
                 }
-
-                // Sync to editor
-                this.updateEditorXML(joint.name, { velocity: inputValue });
             });
         }
 
@@ -553,6 +720,9 @@ export class JointControlsUI {
                 control._updateDisplay();
             }
         });
+        if (this.basePoseInputs && this.sceneManager?.currentModel) {
+            this.syncBasePose(this.sceneManager.currentModel);
+        }
     }
 
     /**
@@ -565,6 +735,11 @@ export class JointControlsUI {
             if (joint.type !== 'fixed') {
                 // Use saved initial value, if not saved use middle value
                 let initialValue = this.initialJointValues.get(name);
+
+                if (initialValue === undefined && model?.userData?.initialJointValues) {
+                    const v = model.userData.initialJointValues[name];
+                    if (v !== undefined) initialValue = v;
+                }
 
                 if (initialValue === undefined) {
                     const limits = joint.limits || {};

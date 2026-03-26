@@ -9,13 +9,14 @@ import { UIController } from './ui/UIController.js';
 import { FileHandler } from './controllers/FileHandler.js';
 import { JointControlsUI } from './ui/JointControlsUI.js';
 import { PanelManager } from './ui/PanelManager.js';
-import { ModelGraphView } from './views/ModelGraphView.js';
 import { FileTreeView } from './views/FileTreeView.js';
-import { CodeEditorManager } from './controllers/CodeEditorManager.js';
 import { MeasurementController } from './controllers/MeasurementController.js';
+import { PlaybackController } from './controllers/PlaybackController.js';
+import { CartesianPathController } from './controllers/CartesianPathController.js';
 import { USDViewerManager } from './renderer/USDViewerManager.js';
 import { MujocoSimulationManager } from './renderer/MujocoSimulationManager.js';
 import { i18n } from './utils/i18n.js';
+import { UndoRedoManager } from './utils/UndoRedoManager.js';
 
 // Expose d3 globally for PanelManager
 window.d3 = d3;
@@ -33,7 +34,6 @@ class App {
         this.panelManager = null;
         this.modelGraphView = null;
         this.fileTreeView = null;
-        this.codeEditorManager = null;
         this.measurementController = null;
         this.usdViewerManager = null;
         this.mujocoSimulationManager = null;
@@ -42,6 +42,9 @@ class App {
         this.currentMJCFModel = null;
         this.angleUnit = 'rad';
         this.vscodeFileMap = new Map(); // Store VSCode files
+        this.loadedModels = []; // Track loaded model instances
+        this.activeModelId = null;
+        this.undoManager = null;
     }
 
     /**
@@ -80,7 +83,7 @@ class App {
 
             this.fileHandler.availableModels = loadableFiles;
             if (this.fileTreeView) {
-                this.fileTreeView.updateFileTree(loadableFiles, this.fileHandler.fileMap);
+                this.updateFileTreeUI(false);
             }
 
             vscodeAdapter.log(`Model loaded successfully: ${fileInfo.name}`);
@@ -120,6 +123,17 @@ class App {
             this.sceneManager = new SceneManager(canvas);
             window.sceneManager = this.sceneManager; // For debugging
 
+            // Click/drag base link: select the corresponding loaded robot
+            this.sceneManager.on('robotSelected', (model) => {
+                this.setActiveModel(model);
+            });
+
+            this.sceneManager.on('robotBaseTransformChanged', (model) => {
+                if (this.currentModel && model === this.currentModel) {
+                    this.jointControlsUI?.syncBasePose?.(model);
+                }
+            });
+
             // Create USD viewer container (container only, WASM initialized on demand)
             this.createUSDViewerContainer();
 
@@ -134,7 +148,7 @@ class App {
 
             this.fileHandler.onFilesLoaded = (files) => {
                 if (this.fileTreeView) {
-                    this.fileTreeView.updateFileTree(files, this.fileHandler.getFileMap());
+                    this.updateFileTreeUI(false);
                 }
             };
 
@@ -145,26 +159,21 @@ class App {
             // Initialize joint controls UI
             this.jointControlsUI = new JointControlsUI(this.sceneManager);
 
-            // Initialize model graph view
-            this.modelGraphView = new ModelGraphView(this.sceneManager);
-
             // Initialize file tree view
             this.fileTreeView = new FileTreeView();
             this.fileTreeView.onFileClick = (fileInfo) => {
                 this.handleFileClick(fileInfo);
             };
+            this.fileTreeView.onLoadedModelClick = (model) => {
+                this.setActiveModel(model);
+            };
 
             // Initialize file tree with empty state (shows load button)
-            this.fileTreeView.updateFileTree([], new Map());
+            this.updateFileTreeUI(false);
 
             // Initialize panel manager
             this.panelManager = new PanelManager();
             this.panelManager.initAllPanels();
-
-            // Pass ModelGraphView reference to PanelManager (set after modelGraphView initialization)
-            if (this.modelGraphView) {
-                this.panelManager.setModelGraphView(this.modelGraphView);
-            }
 
             // Initialize UI controller
             this.uiController = new UIController(this.sceneManager);
@@ -174,8 +183,28 @@ class App {
                 onIgnoreLimitsChanged: (ignore) => this.handleIgnoreLimitsChanged(ignore),
                 onLanguageChanged: (lang) => this.handleLanguageChanged(lang),
                 onResetJoints: () => this.handleResetJoints(),
+                onResetBaseTransform: () => this.handleResetBaseTransform(),
                 onMujocoReset: () => this.handleMujocoReset(),
-                onMujocoToggleSimulate: () => this.handleMujocoToggleSimulate()
+                onMujocoToggleSimulate: () => this.handleMujocoToggleSimulate(),
+                onUndo: () => this.undoManager?.undo?.(),
+                onRedo: () => this.undoManager?.redo?.()
+            });
+
+            window.addEventListener('keydown', (e) => {
+                const el = e.target;
+                if (el && ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') || el.isContentEditable)) return;
+                if (!e.ctrlKey && !e.metaKey) return;
+                const k = e.key.toLowerCase();
+                if (k === 'z' && !e.shiftKey) {
+                    e.preventDefault();
+                    this.undoManager?.undo?.();
+                    return;
+                }
+                if ((k === 'z' && e.shiftKey) || k === 'y') {
+                    e.preventDefault();
+                    this.undoManager?.redo?.();
+                    return;
+                }
             });
 
             // Set measurement update callback
@@ -188,81 +217,22 @@ class App {
             // Setup canvas click handler
             this.setupCanvasClickHandler(canvas);
 
-            // Initialize code editor manager
-            this.codeEditorManager = new CodeEditorManager();
-            this.codeEditorManager.init(this.fileHandler.getFileMap());
-
-            // Set code editor manager to joint controls UI
-            if (this.jointControlsUI) {
-                this.jointControlsUI.setCodeEditorManager(this.codeEditorManager);
-            }
-
-            // Set code editor manager to model graph view
-            if (this.modelGraphView) {
-                this.modelGraphView.setCodeEditorManager(this.codeEditorManager);
-            }
-
-            this.codeEditorManager.onReload = async (file, skipTreeUpdate = false) => {
-                // Set flag when saving/reloading to avoid updating file tree
-                if (skipTreeUpdate) {
-                    this._isReloading = true;
-                }
-
-                // Temporarily update currentModelFile
-                this.fileHandler.currentModelFile = file;
-
-                await this.fileHandler.loadFile(file);
-
-                this._isReloading = false;
-            };
-
-            // Save as callback: update file tree and mark new file
-            this.codeEditorManager.onSaveAs = (newFile) => {
-                // Update availableModels list
-                const newFileInfo = {
-                    file: newFile,
-                    name: newFile.name,
-                    type: this.detectFileType(newFile.name),
-                    path: newFile.name,
-                    category: 'model',
-                    ext: newFile.name.split('.').pop().toLowerCase()
-                };
-
-                // Add to availableModels if not exists
-                const models = this.fileHandler.getAvailableModels();
-                if (!models.find(m => m.name === newFile.name)) {
-                    models.push(newFileInfo);
-                }
-
-                // Update file tree
-                if (this.fileTreeView) {
-                    this.fileTreeView.updateFileTree(
-                        models,
-                        this.fileHandler.getFileMap(),
-                        true
-                    );
-                    setTimeout(() => {
-                        this.fileTreeView.markActiveFile(newFile);
-                    }, 100);
-                }
-            };
-
             // Initialize measurement controller
             this.measurementController = new MeasurementController(this.sceneManager);
+            
+            // Initialize playback controller
+            this.playbackController = new PlaybackController(this, this.sceneManager, this.jointControlsUI);
+            this.cartesianPathController = new CartesianPathController(this);
+            this.sceneManager.tcpPathVisualization.setApp(this);
 
-            // Associate measurement controller with model graph view
-            if (this.modelGraphView) {
-                this.modelGraphView.setMeasurementController(this.measurementController);
-            }
+            this.undoManager = new UndoRedoManager(this);
+            this.sceneManager.undoManager = this.undoManager;
 
             // Initialize MuJoCo simulation manager
             this.mujocoSimulationManager = new MujocoSimulationManager(this.sceneManager);
 
             // Setup model tree panel
             this.setupModelTreePanel();
-
-            // Update editor button visibility
-            this.updateEditorButtonVisibility();
 
             // Start render loop
             this.animate();
@@ -273,12 +243,116 @@ class App {
     }
 
     /**
-     * Update editor button visibility
+     * Set active model from loaded models
      */
-    updateEditorButtonVisibility() {
-        const openEditorBtn = document.getElementById('open-editor-btn');
-        if (openEditorBtn) {
-            openEditorBtn.classList.add('visible');
+    setActiveModel(model) {
+        if (!model) return;
+        this.currentModel = model;
+        this.activeModelId = model.uuid;
+
+        // Force render current state first
+        this.sceneManager.redraw();
+        this.sceneManager.render();
+
+        // Update SceneManager current model
+        this.sceneManager.currentModel = model;
+        this.cartesianPathController?.onActiveModelChanged?.();
+
+        // Recreate axes
+        let modelSize = 1.0;
+        try {
+            if (model.threeObject) {
+                model.threeObject.updateMatrixWorld(true);
+                const bbox = new THREE.Box3().setFromObject(model.threeObject);
+                if (!bbox.isEmpty()) {
+                    const size = bbox.getSize(new THREE.Vector3());
+                    modelSize = Math.max(size.x, size.y, size.z);
+                }
+            }
+        } catch (e) {}
+
+        this.sceneManager.axesManager.clearAllLinkAxes();
+        if (model.links) {
+            model.links.forEach((link, linkName) => {
+                this.sceneManager.axesManager.createLinkAxes(link, linkName, modelSize);
+            });
+        }
+
+        this.sceneManager.axesManager.clearAllJointAxes();
+        if (model.joints) {
+            model.joints.forEach((joint, jointName) => {
+                this.sceneManager.axesManager.createJointAxis(joint, jointName);
+            });
+        }
+
+        this.sceneManager.initDragControls(model);
+
+        // Update UI
+        const isMesh = !model.joints || model.joints.size === 0;
+        if (!isMesh) {
+            this.sceneManager.setGroundVisible(true);
+            this.jointControlsUI.setupJointControls(model);
+
+            if (this.modelGraphView) {
+                this.modelGraphView.drawModelGraph(model);
+            }
+
+            const graphPanel = document.getElementById('model-graph-panel');
+            if (graphPanel) graphPanel.style.display = 'block';
+
+            const jointsPanel = document.getElementById('joints-panel');
+            if (jointsPanel) jointsPanel.style.display = 'block';
+
+            this.setAxesButtonState(false);
+        } else {
+            this.sceneManager.setGroundVisible(false);
+
+            if (this.modelGraphView) {
+                const svg = d3.select('#model-graph-svg');
+                svg.selectAll('*:not(defs)').remove();
+                const emptyState = document.getElementById('graph-empty-state');
+                if (emptyState) {
+                    emptyState.classList.remove('hidden');
+                }
+            }
+            const graphPanel = document.getElementById('model-graph-panel');
+            if (graphPanel) graphPanel.style.display = 'none';
+
+            const jointContainer = document.getElementById('joint-controls');
+            if (jointContainer) {
+                jointContainer.innerHTML = '';
+                const emptyState = document.createElement('div');
+                emptyState.className = 'empty-state';
+                emptyState.textContent = window.i18n.t('noModel');
+                jointContainer.appendChild(emptyState);
+            }
+            const jointsPanel = document.getElementById('joints-panel');
+            if (jointsPanel) jointsPanel.style.display = 'none';
+
+            this.setAxesButtonState(true);
+        }
+
+        this.updateModelInfo(model, model.sourceFile);
+        this.updateFileTreeUI();
+    }
+
+    /**
+     * Helper to update FileTree UI
+     */
+    updateFileTreeUI(preserveState = true) {
+        if (!this.fileTreeView) return;
+        const files = this.fileHandler?.getAvailableModels?.() ?? [];
+        const map = this.fileHandler?.getFileMap?.() ?? new Map();
+        this.fileTreeView.updateFileTree(
+            files,
+            map,
+            preserveState,
+            this.loadedModels,
+            this.activeModelId
+        );
+        const btn = document.getElementById('toggle-tcp-path-viz');
+        if (this.sceneManager?.tcpPathVisualization && btn?.classList.contains('active')) {
+            this.sceneManager.tcpPathVisualization.rebuildFromApp();
         }
     }
 
@@ -395,11 +469,11 @@ class App {
         if (jointPanel) jointPanel.style.display = '';
         if (graphPanel) graphPanel.style.display = '';
 
-        // Clear old model
-        if (this.currentModel) {
-            this.sceneManager.removeModel(this.currentModel);
-            this.currentModel = null;
-        }
+        // We don't clear the old model to support loading multiple URDFs
+        // if (this.currentModel) {
+        //     this.sceneManager.removeModel(this.currentModel);
+        //     this.currentModel = null;
+        // }
 
         this.currentModel = model;
 
@@ -477,6 +551,18 @@ class App {
         };
         this.sceneManager.on('modelReady', onModelReady);
 
+        if (!model.uuid) {
+            model.uuid = THREE.MathUtils.generateUUID();
+        }
+
+        if (!this.loadedModels.find(m => m.uuid === model.uuid)) {
+            const baseName = model.name || file.name || 'Robot';
+            const count = this.loadedModels.filter(m => m.name === baseName || (m.displayName && m.displayName.startsWith(baseName))).length;
+model.displayName = file.name;
+            model.sourceFile = file;
+            this.loadedModels.push(model);
+        }
+
         // Add to scene (render in background under snapshot)
         this.sceneManager.addModel(model);
 
@@ -487,94 +573,11 @@ class App {
             dropZone.classList.remove('drag-over');
         }
 
-        if (!isMesh) {
-            // Normal model
-            this.sceneManager.setGroundVisible(true);
-            this.jointControlsUI.setupJointControls(model);
+        this.setActiveModel(model);
 
-            // Draw model graph
-            if (this.modelGraphView) {
-                this.modelGraphView.drawModelGraph(model);
-            }
-
-            // Show panels
-            const graphPanel = document.getElementById('model-graph-panel');
-            if (graphPanel) graphPanel.style.display = 'block';
-
-            const jointsPanel = document.getElementById('joints-panel');
-            if (jointsPanel) jointsPanel.style.display = 'block';
-
-            // Hide axes by default
-            this.setAxesButtonState(false);
-        } else {
-            // Mesh file
-            this.sceneManager.setGroundVisible(false);
-
-            // Clear and hide graph
-            if (this.modelGraphView) {
-                const svg = d3.select('#model-graph-svg');
-                svg.selectAll('*:not(defs)').remove();
-                const emptyState = document.getElementById('graph-empty-state');
-                if (emptyState) {
-                    emptyState.classList.remove('hidden');
-                }
-            }
-            const graphPanel = document.getElementById('model-graph-panel');
-            if (graphPanel) graphPanel.style.display = 'none';
-
-            // Clear and hide joint controls area
-            const jointContainer = document.getElementById('joint-controls');
-            if (jointContainer) {
-                jointContainer.innerHTML = '';
-                const emptyState = document.createElement('div');
-                emptyState.className = 'empty-state';
-                emptyState.textContent = window.i18n.t('noModel');
-                jointContainer.appendChild(emptyState);
-            }
-            const jointsPanel = document.getElementById('joints-panel');
-            if (jointsPanel) jointsPanel.style.display = 'none';
-
-            // Mesh files show axes by default
-            this.setAxesButtonState(true);
-
-            // Clear editor content (mesh files don't need editing)
-            if (this.codeEditorManager) {
-                this.codeEditorManager.clearEditor();
-            }
-        }
-
-        // Update file tree: expand folders and scroll to file position
-        // Note: don't update file tree on reload (avoid showing temp files)
         if (this.fileTreeView && !this._isReloading) {
-            // Re-render tree to maintain expanded state
-            this.fileTreeView.updateFileTree(
-                this.fileHandler.getAvailableModels(),
-                this.fileHandler.getFileMap(),
-                true // Maintain expanded state
-            );
-            // Expand and scroll to current file
             this.fileTreeView.expandAndScrollToFile(file, this.fileHandler.getFileMap());
         }
-
-        // Auto-open editor and load file (skip on reload)
-        // Only robot model files (non-mesh files) are loaded into editor
-        if (!this._isReloading && !isMesh) {
-            const editorPanel = document.getElementById('code-editor-panel');
-            if (editorPanel && this.codeEditorManager) {
-                editorPanel.classList.add('visible');
-                const openEditorBtn = document.getElementById('open-editor-btn');
-                if (openEditorBtn) {
-                    openEditorBtn.classList.add('active');
-                }
-                this.codeEditorManager.loadFile(file);
-            }
-        }
-
-        // Update editor button visibility
-        this.updateEditorButtonVisibility();
-
-        // Update model info
-        this.updateModelInfo(model, file);
     }
 
     /**
@@ -749,12 +752,6 @@ class App {
         if (modelExts.includes(ext)) {
             // Robot model file, load model and load into editor
             this.fileHandler.loadFile(fileInfo.file);
-
-            // If editor is open, auto-load file into editor
-            const editorPanel = document.getElementById('code-editor-panel');
-            if (editorPanel && editorPanel.classList.contains('visible') && this.codeEditorManager) {
-                this.codeEditorManager.loadFile(fileInfo.file);
-            }
         } else if (meshExts.includes(ext)) {
             // Mesh file, load as standalone model only, don't load into editor
             this.fileHandler.loadMeshAsModel(fileInfo.file, fileInfo.name);
@@ -834,9 +831,6 @@ class App {
      * Handle theme change
      */
     handleThemeChanged(theme) {
-        if (this.codeEditorManager) {
-            this.codeEditorManager.updateTheme(theme);
-        }
         if (this.currentModel && this.modelGraphView) {
             this.modelGraphView.drawModelGraph(this.currentModel);
         }
@@ -850,14 +844,41 @@ class App {
         if (this.jointControlsUI) {
             this.jointControlsUI.setAngleUnit(unit);
         }
+        this.cartesianPathController?.onAngleUnitChanged?.();
+    }
+
+    setResetScopeIndicator(scopeI18nKey) {
+        const el = document.getElementById('reset-scope-indicator');
+        if (!el) return;
+        if (!scopeI18nKey) {
+            el.textContent = '';
+            return;
+        }
+        el.textContent = window.i18n?.t?.(scopeI18nKey) || scopeI18nKey;
     }
 
     /**
      * Handle reset joints button
      */
     handleResetJoints() {
+        this.playbackController?.stopReplay?.();
+        this.cartesianPathController?.cancelPendingGoalIk?.();
+        this.undoManager?.pushSnapshot?.('reset joints');
+        this.setResetScopeIndicator?.('');
         if (this.currentModel && this.jointControlsUI) {
             this.jointControlsUI.resetAllJoints(this.currentModel);
+            this.cartesianPathController?.syncTeachPanelAFromCurrentTcp?.();
+        }
+    }
+
+    handleResetBaseTransform() {
+        this.playbackController?.stopReplay?.();
+        this.cartesianPathController?.cancelPendingGoalIk?.();
+        this.undoManager?.pushSnapshot?.('reset base transform');
+        this.setResetScopeIndicator?.('');
+        if (this.currentModel && this.jointControlsUI) {
+            this.jointControlsUI.resetBasePose?.(this.currentModel);
+            this.cartesianPathController?.syncTeachPanelAFromCurrentTcp?.();
         }
     }
 
@@ -876,11 +897,6 @@ class App {
     handleLanguageChanged(lang) {
         i18n.setLanguage(lang);
 
-        // Update code editor save status text
-        if (this.codeEditorManager) {
-            this.codeEditorManager.updateEditorSaveStatus();
-        }
-
         // Update joint controls panel (if model exists)
         if (this.currentModel && this.jointControlsUI) {
             this.jointControlsUI.setupJointControls(this.currentModel);
@@ -893,11 +909,7 @@ class App {
 
         // Update file tree view (preserve expanded state)
         if (this.fileTreeView && this.fileHandler) {
-            this.fileTreeView.updateFileTree(
-                this.fileHandler.getAvailableModels(),
-                this.fileHandler.getFileMap(),
-                true
-            );
+            this.updateFileTreeUI(true);
         }
 
         // Update simulation button text

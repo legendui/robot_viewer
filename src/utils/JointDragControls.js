@@ -434,6 +434,7 @@ export class PointerJointDragControls extends JointDragControls {
 
         this._mouseDown = e => {
             if (e.button !== 0) return;
+            if (this.sceneManager?._tcpTeachDragActive) return;
             updateMouse(e);
             raycaster.setFromCamera(mouse, this.camera);
 

@@ -8,7 +8,6 @@ export class ModelGraphView {
     constructor(sceneManager, measurementController = null) {
         this.sceneManager = sceneManager;
         this.measurementController = measurementController;
-        this.codeEditorManager = null; // Code editor manager reference
         this.currentZoom = null; // Save current zoom behavior
         this.currentSvg = null; // Save current SVG selector
         this.currentContainer = null; // Save current container
@@ -274,11 +273,6 @@ export class ModelGraphView {
                     this.sceneManager.highlightManager.clearHighlight();
                     this.sceneManager.axesManager.showOnlyJointAxis(joint);
                 }
-
-                // Jump to joint definition in code editor
-                if (this.codeEditorManager && d.target.data.jointName) {
-                    this.codeEditorManager.scrollToJoint(d.target.data.jointName);
-                }
             }
         });
 
@@ -384,11 +378,6 @@ export class ModelGraphView {
                 if (d.data.data && this.sceneManager) {
                     this.sceneManager.highlightManager.clearHighlight();
                     this.sceneManager.highlightManager.highlightLink(d.data.data, this.sceneManager.currentModel);
-                }
-
-                // Jump to link definition in code editor
-                if (this.codeEditorManager && d.data.name) {
-                    this.codeEditorManager.scrollToLink(d.data.name);
                 }
             }
         });
@@ -704,13 +693,6 @@ export class ModelGraphView {
      */
     setMeasurementController(controller) {
         this.measurementController = controller;
-    }
-
-    /**
-     * Set code editor manager
-     */
-    setCodeEditorManager(manager) {
-        this.codeEditorManager = manager;
     }
 
     /**

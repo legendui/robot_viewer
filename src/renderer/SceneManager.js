@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PointerJointDragControls } from '../utils/JointDragControls.js';
+// import { RobotTransformControls } from '../utils/RobotTransformControls.js';
 import { ModelLoaderFactory } from '../loaders/ModelLoaderFactory.js';
 import { EnvironmentManager } from './EnvironmentManager.js';
 import { VisualizationManager } from './VisualizationManager.js';
@@ -9,6 +10,12 @@ import { ConstraintManager } from './ConstraintManager.js';
 import { CoordinateAxesManager } from './CoordinateAxesManager.js';
 import { HighlightManager } from './HighlightManager.js';
 import { MeasurementManager } from './MeasurementManager.js';
+import { TcpPathVisualization } from './TcpPathVisualization.js';
+import {
+    defaultTcpLinkName,
+    getTcpPoseInBase,
+    numericalIkSolve
+} from '../kinematics/SerialKinematics.js';
 
 /**
  * SceneManager - Core scene management and coordination
@@ -94,13 +101,40 @@ export class SceneManager {
         this.axesManager = new CoordinateAxesManager(this);
         this.highlightManager = new HighlightManager(this);
         this.measurementManager = new MeasurementManager(this);
+        this.tcpPathVisualization = new TcpPathVisualization(this);
 
         // Current model
         this.currentModel = null;
         this.ignoreLimits = false;
+        this.moveAlongAxisEnabled = false;
+        this.moveAlongAxisAxis = 'X';
 
         // Drag controls
         this.dragControls = null;
+this.transformControls = null;
+this.transformMode = false;
+
+        // Base link drag: translate whole robot on pointer drag
+        this._baseLinkDragInitialized = false;
+        this._baseLinkDragActive = false;
+        this._baseLinkDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        this._baseLinkDragRaycaster = new THREE.Raycaster();
+        this._baseLinkDragMouse = new THREE.Vector2();
+        this._baseLinkDragStartHit = new THREE.Vector3();
+        this._baseLinkDragStartTargetWorldPos = new THREE.Vector3();
+        this._baseLinkDragTarget = null;
+        this._loadedRobotModels = [];
+
+        this._tcpTeachDragInitialized = false;
+        this._tcpTeachDragActive = false;
+        this._tcpTeachModel = null;
+        this._tcpTeachTcpName = null;
+        this._tcpTeachPlane = new THREE.Plane();
+        this._tcpTeachRaycaster = new THREE.Raycaster();
+        this._tcpTeachMouse = new THREE.Vector2();
+        this._tcpTeachStartHit = new THREE.Vector3();
+        this._tcpTeachStartTcpWorld = new THREE.Vector3();
+        this._tcpTeachLockedQuat = new THREE.Quaternion();
 
         // Window resize - use ResizeObserver to listen for canvas container size changes
         this.setupResizeObserver();
@@ -162,19 +196,17 @@ export class SceneManager {
         if (this._renderingPaused) {
             return;
         }
-        // Render immediately (for scenes requiring immediate update)
+        // Render only the main scene
         this.renderer.render(this.scene, this.camera);
+        this.tcpPathVisualization?.refreshWorldPositions?.();
         this._dirty = false;
     }
 
     // ==================== Model Management ====================
 
     addModel(model) {
-        // Clear previous model
-        if (this.currentModel && this.currentModel.threeObject) {
-            this.removeModel(this.currentModel);
-        }
-
+        // We no longer clear the previous model here to allow loading multiple URDFs
+        
         this.currentModel = model;
 
         if (!model.threeObject) {
@@ -200,6 +232,7 @@ export class SceneManager {
 
             // Add model to world
             this.world.add(model.threeObject);
+model.threeObject.userData.isRobot = true;
 
             // Read and apply current coordinate system setting
             const upSelect = document.getElementById('up-select');
@@ -259,6 +292,11 @@ export class SceneManager {
         // Initialize drag controls
         this.initDragControls(model);
 
+        // Track loaded models for base-link selection/drag (so we can operate on a single robot)
+        if (model && !this._loadedRobotModels.includes(model)) {
+            this._loadedRobotModels.push(model);
+        }
+
         // Update environment (adjust ground position and shadows, but not camera)
         // Don't adjust camera on first time, wait for mesh to load completely
         this.updateEnvironment(false);
@@ -304,15 +342,25 @@ export class SceneManager {
         this.inertialVisualization.clear();
         this.constraintManager.clear();
         this.measurementManager.clear();
+        this.tcpPathVisualization?.clear?.();
         this.highlightManager.clearHighlight();
 
         // Clear drag controls
-        if (this.dragControls) {
+        if (this.transformControls) this.transformControls.dispose();
+// this.transformControls = new RobotTransformControls(this.scene, this.camera, this.canvas);
+
+if (this.dragControls) {
             this.dragControls.dispose();
             this.dragControls = null;
+this.transformControls = null;
+this.transformMode = false;
         }
 
         this.currentModel = null;
+
+        if (this._loadedRobotModels) {
+            this._loadedRobotModels = this._loadedRobotModels.filter(m => m !== model);
+        }
     }
 
     // ==================== Environment & Camera ====================
@@ -533,7 +581,10 @@ export class SceneManager {
     // ==================== Drag Controls ====================
 
     initDragControls(model) {
-        if (this.dragControls) {
+        if (this.transformControls) this.transformControls.dispose();
+// this.transformControls = new RobotTransformControls(this.scene, this.camera, this.canvas);
+
+if (this.dragControls) {
             this.dragControls.dispose();
         }
 
@@ -624,8 +675,23 @@ export class SceneManager {
             }
         };
 
+        let prevLinkAxesVisibleForJointDrag = null;
+
         this.dragControls.onDragStart = (link) => {
+            this.undoManager?.pushSnapshot?.('joint drag');
             this.controls.enabled = false;
+
+            const linkNameForAxes = link?.name || link?.threeObject?.name;
+            if (
+                prevLinkAxesVisibleForJointDrag === null &&
+                linkNameForAxes &&
+                this.axesManager.linkAxesHelpers?.has(linkNameForAxes)
+            ) {
+                prevLinkAxesVisibleForJointDrag = this.axesManager.showAxesEnabled;
+            }
+            if (linkNameForAxes && this.axesManager.linkAxesHelpers?.has(linkNameForAxes)) {
+                this.axesManager.showOnlyLinkAxes(linkNameForAxes);
+            }
 
             // If joint axes switch on, temporarily show only dragging joint's rotation axis
             if (link && link.threeObject) {
@@ -651,12 +717,494 @@ export class SceneManager {
         this.dragControls.onDragEnd = (link) => {
             this.controls.enabled = true;
 
+            if (prevLinkAxesVisibleForJointDrag != null) {
+                if (prevLinkAxesVisibleForJointDrag) this.axesManager.showAllAxes();
+                else this.axesManager.hideAllAxes();
+                prevLinkAxesVisibleForJointDrag = null;
+            }
+
             // Restore all joint axes display
             this.axesManager.restoreAllJointAxes();
 
             // Only update environment after drag ends (ground position, shadows, etc.)
             this.updateEnvironment();
         };
+
+        this.setupBaseLinkDragControls();
+        this.setupTcpTeachDragControls();
+        this.dragControls.sceneManager = this;
+    }
+
+    setupTcpTeachDragControls() {
+        if (this._tcpTeachDragInitialized) return;
+        this._tcpTeachDragInitialized = true;
+
+        const updateMouse = (e) => {
+            const rect = this.canvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) / rect.width;
+            const y = (e.clientY - rect.top) / rect.height;
+            this._tcpTeachMouse.set(x * 2 - 1, -(y * 2 - 1));
+        };
+
+        const findURDFLinkName = (hitObject, modelRoot) => {
+            let current = hitObject;
+            while (current) {
+                const type = current.type || '';
+                if ((type === 'URDFLink' || current.isURDFLink) && current.name) {
+                    return current.name;
+                }
+                if (current === modelRoot || !current.parent) break;
+                current = current.parent;
+            }
+            return null;
+        };
+
+        const isValidVisualHit = (obj) => {
+            if (obj.isURDFCollider || obj.userData?.isCollision || obj.userData?.isCollisionGeom) {
+                return false;
+            }
+            let checkNode = obj;
+            while (checkNode) {
+                if (checkNode.isURDFCollider) return false;
+                checkNode = checkNode.parent;
+            }
+            return obj.isMesh;
+        };
+
+        const tempWorldDelta = new THREE.Vector3();
+        const tempNewTcpWorld = new THREE.Vector3();
+        const tempLocalTarget = new THREE.Vector3();
+        const tempInvBase = new THREE.Matrix4();
+        let tcpMoveAxisDirWorld = null;
+        let tcpMoveAxisStartScalar = 0;
+        const tempQuat = new THREE.Quaternion();
+        const tempAxisVecLocal = new THREE.Vector3();
+        const computeAxisScalarOnRay = (ray, axisOrigin, axisDir) => {
+            const w0 = axisOrigin.clone().sub(ray.origin);
+            const b = axisDir.dot(ray.direction);
+            const d = axisDir.dot(w0);
+            const e = ray.direction.dot(w0);
+            const den = 1 - b * b;
+            if (Math.abs(den) < 1e-6) {
+                return axisDir.dot(ray.origin.clone().sub(axisOrigin));
+            }
+            return (b * e - d) / den;
+        };
+        let prevLinkAxesVisibleForTcpTeachDrag = null;
+
+        this._applyTcpTeachIk = (model, tcpName, posBase, quatBase) => {
+            const ignoreLimits = !!this.ignoreLimits;
+            const res = numericalIkSolve(model, tcpName, posBase, quatBase, {
+                maxIter: 50,
+                tolPos: 0.012,
+                tolRot: 0.12,
+                ignoreLimits
+            });
+            if (!res.jointNames || !res.q) return;
+            // When the desired orientation is slightly unreachable, still apply the best solution
+            // as long as position error stays small, so teaching feels responsive.
+            const posErrSoftMax = 0.012 * 2;
+            const rotErrSoftMax = 0.25;
+            if (!res.ok && !(res.posErr <= posErrSoftMax && res.rotErr <= rotErrSoftMax)) return;
+
+            res.jointNames.forEach((name, i) => {
+                ModelLoaderFactory.setJointAngle(model, name, res.q[i], ignoreLimits);
+                const j = model.getJoint(name);
+                if (j) j.currentValue = res.q[i];
+                this.constraintManager.applyConstraints(model, j);
+
+                if (model === this.currentModel) {
+                    const slider = document.querySelector(`input[data-joint="${name}"]`);
+                    if (slider) {
+                        slider.value = res.q[i];
+                        const control = slider.closest('.joint-control');
+                        if (control && control._updateDisplay) control._updateDisplay();
+                    }
+                }
+            });
+            if (model.threeObject) model.threeObject.updateMatrixWorld(true);
+        };
+
+        const onMouseDown = (e) => {
+            if (e.button !== 0) return;
+            if (this._baseLinkDragActive || this._tcpTeachDragActive) return;
+
+            updateMouse(e);
+            this._tcpTeachRaycaster.setFromCamera(this._tcpTeachMouse, this.camera);
+
+            let best = null;
+            for (const model of this._loadedRobotModels) {
+                if (!model?.threeObject || !model.rootLink) continue;
+                const tcpName = defaultTcpLinkName(model);
+                if (!tcpName || !model.links?.has(tcpName)) continue;
+
+                const hiddenMeshes = [];
+                model.threeObject.traverse((child) => {
+                    if (child.isMesh && !child.visible) {
+                        let isInCollider = false;
+                        let checkNode = child;
+                        while (checkNode) {
+                            if (checkNode.isURDFCollider) {
+                                isInCollider = true;
+                                break;
+                            }
+                            checkNode = checkNode.parent;
+                        }
+                        if (!isInCollider) {
+                            child.visible = true;
+                            hiddenMeshes.push(child);
+                        }
+                    }
+                });
+
+                const hits = this._tcpTeachRaycaster.intersectObject(model.threeObject, true);
+                hiddenMeshes.forEach((m) => {
+                    m.visible = false;
+                });
+
+                for (const hit of hits) {
+                    if (!isValidVisualHit(hit.object)) continue;
+                    const ln = findURDFLinkName(hit.object, model.threeObject);
+                    if (ln === tcpName) {
+                        if (!best || hit.distance < best.distance) {
+                            best = { model, tcpName, distance: hit.distance };
+                        }
+                        break;
+                    }
+                }
+            }
+
+            if (!best) return;
+
+            this.currentModel = best.model;
+            this.emit('robotSelected', best.model);
+
+            const model = best.model;
+            const tcpName = best.tcpName;
+            const tcpObj = model.getLink(tcpName)?.threeObject;
+            if (!tcpObj) return;
+
+            model.threeObject.updateMatrixWorld(true);
+            tcpObj.getWorldPosition(this._tcpTeachStartTcpWorld);
+
+            if (this.moveAlongAxisEnabled) {
+                if (this.moveAlongAxisAxis === 'Y') tempAxisVecLocal.set(0, 1, 0);
+                else if (this.moveAlongAxisAxis === 'Z') tempAxisVecLocal.set(0, 0, 1);
+                else tempAxisVecLocal.set(1, 0, 0);
+                tcpObj.getWorldQuaternion(tempQuat);
+                tcpMoveAxisDirWorld = tempAxisVecLocal.clone().applyQuaternion(tempQuat).normalize();
+                tcpMoveAxisStartScalar = computeAxisScalarOnRay(
+                    this._tcpTeachRaycaster.ray,
+                    this._tcpTeachStartTcpWorld,
+                    tcpMoveAxisDirWorld
+                );
+            }
+
+            this._tcpTeachPlane.setFromNormalAndCoplanarPoint(
+                new THREE.Vector3(0, 1, 0),
+                this._tcpTeachStartTcpWorld
+            );
+
+            const hitPoint = new THREE.Vector3();
+            const ray = this._tcpTeachRaycaster.ray;
+            if (!ray.intersectPlane(this._tcpTeachPlane, hitPoint)) return;
+
+            const pose0 = getTcpPoseInBase(model, tcpName);
+            if (!pose0) return;
+            this._tcpTeachLockedQuat.copy(pose0.quaternion);
+
+            this.undoManager?.pushSnapshot?.('tcp teach drag');
+
+            this._tcpTeachDragActive = true;
+            this._tcpTeachModel = model;
+            this._tcpTeachTcpName = tcpName;
+            this._tcpTeachStartHit.copy(hitPoint);
+
+            if (prevLinkAxesVisibleForTcpTeachDrag === null) {
+                prevLinkAxesVisibleForTcpTeachDrag = this.axesManager.showAxesEnabled;
+            }
+            if (tcpName && this.axesManager.linkAxesHelpers?.has(tcpName)) {
+                this.axesManager.showOnlyLinkAxes(tcpName);
+            }
+
+            if (this.dragControls) this.dragControls.enabled = false;
+            this.controls.enabled = false;
+
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        };
+
+        const onMouseMove = (e) => {
+            if (!this._tcpTeachDragActive || !this._tcpTeachModel || !this._tcpTeachTcpName) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            updateMouse(e);
+            this._tcpTeachRaycaster.setFromCamera(this._tcpTeachMouse, this.camera);
+
+            const ray = this._tcpTeachRaycaster.ray;
+            if (this.moveAlongAxisEnabled && tcpMoveAxisDirWorld) {
+                const scalarNow = computeAxisScalarOnRay(
+                    ray,
+                    this._tcpTeachStartTcpWorld,
+                    tcpMoveAxisDirWorld
+                );
+                const deltaScalar = scalarNow - tcpMoveAxisStartScalar;
+                tempNewTcpWorld
+                    .copy(this._tcpTeachStartTcpWorld)
+                    .addScaledVector(tcpMoveAxisDirWorld, deltaScalar);
+            } else {
+                const hitPoint = new THREE.Vector3();
+                if (!ray.intersectPlane(this._tcpTeachPlane, hitPoint)) return;
+
+                tempWorldDelta.copy(hitPoint).sub(this._tcpTeachStartHit);
+                tempNewTcpWorld.copy(this._tcpTeachStartTcpWorld).add(tempWorldDelta);
+                tempNewTcpWorld.y = this._tcpTeachStartTcpWorld.y;
+            }
+
+            const baseObj = this._tcpTeachModel.getLink(this._tcpTeachModel.rootLink)?.threeObject;
+            if (!baseObj) return;
+            baseObj.updateMatrixWorld(true);
+            tempInvBase.copy(baseObj.matrixWorld).invert();
+            tempLocalTarget.copy(tempNewTcpWorld).applyMatrix4(tempInvBase);
+
+            this._applyTcpTeachIk(
+                this._tcpTeachModel,
+                this._tcpTeachTcpName,
+                tempLocalTarget,
+                this._tcpTeachLockedQuat
+            );
+
+            this.redraw();
+            if (this.onMeasurementUpdate) this.onMeasurementUpdate();
+        };
+
+        const onMouseUp = (e) => {
+            if (!this._tcpTeachDragActive) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            this._tcpTeachDragActive = false;
+            this._tcpTeachModel = null;
+            this._tcpTeachTcpName = null;
+            tcpMoveAxisDirWorld = null;
+            tcpMoveAxisStartScalar = 0;
+            if (this.dragControls) this.dragControls.enabled = true;
+            this.controls.enabled = true;
+
+            if (prevLinkAxesVisibleForTcpTeachDrag != null) {
+                if (prevLinkAxesVisibleForTcpTeachDrag) this.axesManager.showAllAxes();
+                else this.axesManager.hideAllAxes();
+                prevLinkAxesVisibleForTcpTeachDrag = null;
+            }
+
+            this.updateEnvironment();
+        };
+
+        this.canvas.addEventListener('mousedown', onMouseDown, true);
+        this.canvas.addEventListener('mousemove', onMouseMove, true);
+        this.canvas.addEventListener('mouseup', onMouseUp, true);
+    }
+
+    setupBaseLinkDragControls() {
+        if (this._baseLinkDragInitialized) return;
+        this._baseLinkDragInitialized = true;
+
+        const updateMouse = (e) => {
+            const rect = this.canvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) / rect.width;
+            const y = (e.clientY - rect.top) / rect.height;
+            this._baseLinkDragMouse.set(x * 2 - 1, -(y * 2 - 1));
+        };
+
+        const findURDFLinkName = (hitObject, modelRoot) => {
+            let current = hitObject;
+            while (current) {
+                const type = current.type || '';
+                if ((type === 'URDFLink' || current.isURDFLink) && current.name) {
+                    return current.name;
+                }
+                if (current === modelRoot || !current.parent) break;
+                current = current.parent;
+            }
+            return null;
+        };
+
+        const tempWorldDelta = new THREE.Vector3();
+        const tempNewWorldPos = new THREE.Vector3();
+        const tempLocalPos = new THREE.Vector3();
+        let draggedModelForBaseDrag = null;
+        let prevLinkAxesVisibleForBaseDrag = null;
+        let baseMoveAxisDirWorld = null;
+        let baseMoveAxisStartScalar = 0;
+        const tempQuat = new THREE.Quaternion();
+        const tempAxisVecLocal = new THREE.Vector3();
+        const computeAxisScalarOnRay = (ray, axisOrigin, axisDir) => {
+            const w0 = axisOrigin.clone().sub(ray.origin);
+            const b = axisDir.dot(ray.direction);
+            const d = axisDir.dot(w0);
+            const e = ray.direction.dot(w0);
+            const den = 1 - b * b;
+            if (Math.abs(den) < 1e-6) {
+                return axisDir.dot(ray.origin.clone().sub(axisOrigin));
+            }
+            return (b * e - d) / den;
+        };
+
+        const onMouseDown = (e) => {
+            if (e.button !== 0) return;
+            if (this._baseLinkDragActive) return;
+
+            updateMouse(e);
+            this._baseLinkDragRaycaster.setFromCamera(this._baseLinkDragMouse, this.camera);
+
+            let selectedModel = null;
+            let selectedHitPoint = null;
+            let selectedDistance = Infinity;
+
+            for (const model of this._loadedRobotModels) {
+                if (!model?.threeObject || !model.rootLink) continue;
+
+                const intersections = this._baseLinkDragRaycaster.intersectObject(model.threeObject, true);
+                if (!intersections || intersections.length === 0) continue;
+
+                const hit = intersections[0];
+                const hitLinkName = findURDFLinkName(hit.object, model.threeObject);
+                if (hitLinkName && hitLinkName === model.rootLink) {
+                    if (hit.distance < selectedDistance) {
+                        selectedDistance = hit.distance;
+                        selectedModel = model;
+                        selectedHitPoint = hit.point.clone();
+                    }
+                }
+            }
+
+            if (!selectedModel) return;
+
+            // Select the model first (so UI and subsequent operations target it)
+            this.currentModel = selectedModel;
+            this.emit('robotSelected', selectedModel);
+            draggedModelForBaseDrag = selectedModel;
+
+            this.undoManager?.pushSnapshot?.('base drag');
+
+            if (prevLinkAxesVisibleForBaseDrag === null) {
+                prevLinkAxesVisibleForBaseDrag = this.axesManager.showAxesEnabled;
+            }
+            if (selectedModel.rootLink && this.axesManager.linkAxesHelpers?.has(selectedModel.rootLink)) {
+                this.axesManager.showOnlyLinkAxes(selectedModel.rootLink);
+            }
+
+            const target = selectedModel.threeObject;
+            if (!target) return;
+
+            const groundY = this.groundPlane ? this.groundPlane.position.y : (selectedHitPoint?.y ?? 0);
+            this._baseLinkDragPlane.set(new THREE.Vector3(0, 1, 0), -groundY);
+
+            const hitPoint = new THREE.Vector3();
+            const ray = this._baseLinkDragRaycaster.ray;
+            if (!ray.intersectPlane(this._baseLinkDragPlane, hitPoint)) return;
+
+            this._baseLinkDragActive = true;
+            this._baseLinkDragTarget = target;
+            this._baseLinkDragStartHit.copy(hitPoint);
+            target.getWorldPosition(this._baseLinkDragStartTargetWorldPos);
+
+            if (this.moveAlongAxisEnabled) {
+                if (target) {
+                    if (this.moveAlongAxisAxis === 'Y') tempAxisVecLocal.set(0, 1, 0);
+                    else if (this.moveAlongAxisAxis === 'Z') tempAxisVecLocal.set(0, 0, 1);
+                    else tempAxisVecLocal.set(1, 0, 0);
+                    target.getWorldQuaternion(tempQuat);
+                    baseMoveAxisDirWorld = tempAxisVecLocal.clone().applyQuaternion(tempQuat).normalize();
+                    baseMoveAxisStartScalar = computeAxisScalarOnRay(
+                        this._baseLinkDragRaycaster.ray,
+                        this._baseLinkDragStartTargetWorldPos,
+                        baseMoveAxisDirWorld
+                    );
+                }
+            }
+
+            if (this.dragControls) this.dragControls.enabled = false;
+            this.controls.enabled = false;
+
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        };
+
+        const onMouseMove = (e) => {
+            if (!this._baseLinkDragActive) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            updateMouse(e);
+            this._baseLinkDragRaycaster.setFromCamera(this._baseLinkDragMouse, this.camera);
+
+            if (this.moveAlongAxisEnabled && baseMoveAxisDirWorld) {
+                const ray = this._baseLinkDragRaycaster.ray;
+                const scalarNow = computeAxisScalarOnRay(
+                    ray,
+                    this._baseLinkDragStartTargetWorldPos,
+                    baseMoveAxisDirWorld
+                );
+                const deltaScalar = scalarNow - baseMoveAxisStartScalar;
+                tempNewWorldPos
+                    .copy(this._baseLinkDragStartTargetWorldPos)
+                    .addScaledVector(baseMoveAxisDirWorld, deltaScalar);
+
+                const parent = this._baseLinkDragTarget.parent || this.scene;
+                tempLocalPos.copy(tempNewWorldPos);
+                parent.worldToLocal(tempLocalPos);
+                this._baseLinkDragTarget.position.copy(tempLocalPos);
+                this._baseLinkDragTarget.updateMatrixWorld(true);
+                this.emit('robotBaseTransformChanged', draggedModelForBaseDrag);
+                this.redraw();
+                return;
+            }
+
+            const ray = this._baseLinkDragRaycaster.ray;
+            const hitPoint = new THREE.Vector3();
+            if (!ray.intersectPlane(this._baseLinkDragPlane, hitPoint)) return;
+
+            tempWorldDelta.copy(hitPoint).sub(this._baseLinkDragStartHit);
+            tempNewWorldPos.copy(this._baseLinkDragStartTargetWorldPos).add(tempWorldDelta);
+            tempNewWorldPos.y = this._baseLinkDragStartTargetWorldPos.y;
+
+            const parent = this._baseLinkDragTarget.parent || this.scene;
+            tempLocalPos.copy(tempNewWorldPos);
+            parent.worldToLocal(tempLocalPos);
+            this._baseLinkDragTarget.position.copy(tempLocalPos);
+
+            this._baseLinkDragTarget.updateMatrixWorld(true);
+            this.emit('robotBaseTransformChanged', draggedModelForBaseDrag);
+            this.redraw();
+        };
+
+        const onMouseUp = (e) => {
+            if (!this._baseLinkDragActive) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            this._baseLinkDragActive = false;
+            this._baseLinkDragTarget = null;
+            draggedModelForBaseDrag = null;
+            baseMoveAxisDirWorld = null;
+            baseMoveAxisStartScalar = 0;
+            if (this.dragControls) this.dragControls.enabled = true;
+            this.controls.enabled = true;
+
+            if (prevLinkAxesVisibleForBaseDrag != null) {
+                if (prevLinkAxesVisibleForBaseDrag) this.axesManager.showAllAxes();
+                else this.axesManager.hideAllAxes();
+                prevLinkAxesVisibleForBaseDrag = null;
+            }
+
+            this.updateEnvironment();
+        };
+
+        this.canvas.addEventListener('mousedown', onMouseDown, true);
+        this.canvas.addEventListener('mousemove', onMouseMove, true);
+        this.canvas.addEventListener('mouseup', onMouseUp, true);
     }
 
     // ==================== Core Settings ====================
@@ -695,6 +1243,16 @@ export class SceneManager {
                 this.dragControls.model.threeObject.userData.ignoreLimits = ignore;
             }
         }
+    }
+
+    setMoveAlongAxisEnabled(on) {
+        this.moveAlongAxisEnabled = !!on;
+        this.redraw();
+    }
+
+    setMoveAlongAxisAxis(axis) {
+        this.moveAlongAxisAxis = axis === 'Y' ? 'Y' : axis === 'Z' ? 'Z' : 'X';
+        this.redraw();
     }
 
     // ==================== Mesh Coordinate System Display ====================

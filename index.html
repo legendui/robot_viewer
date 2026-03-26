@@ -208,6 +208,7 @@
         }
 
         #floating-files-panel .floating-panel-content {
+.load-files-container { padding: 12px; border-top: 0.5px solid var(--glass-border); }
             flex: 1;
             min-height: 0;
             overflow-y: auto;
@@ -385,6 +386,227 @@
             height: 28px;
             background: var(--glass-border);
             margin: 0 8px;
+        }
+
+        .toolbar-visual-dropdown {
+            position: relative;
+        }
+
+        .toolbar-visual-dropdown-panel {
+            display: none;
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 200;
+            min-width: 280px;
+            max-width: min(92vw, 440px);
+            padding: 10px;
+            gap: 6px;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: flex-start;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px) saturate(150%);
+            -webkit-backdrop-filter: blur(20px) saturate(150%);
+            border: 0.5px solid var(--glass-border);
+            border-radius: 14px;
+            box-shadow: var(--glass-shadow);
+        }
+
+        .toolbar-visual-dropdown.open .toolbar-visual-dropdown-panel {
+            display: flex;
+        }
+
+        #tcp-path-panel {
+            display: none;
+            position: fixed;
+            top: 72px;
+            right: 16px;
+            left: auto;
+            transform: none;
+            z-index: 110;
+            max-height: calc(100vh - 88px);
+            overflow-y: auto;
+            width: min(360px, calc(100vw - 28px));
+            padding: 12px 14px 14px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px) saturate(150%);
+            -webkit-backdrop-filter: blur(20px) saturate(150%);
+            border: 0.5px solid var(--glass-border);
+            border-radius: 16px;
+            box-shadow: var(--glass-shadow);
+            font-size: 11px;
+            color: var(--text-primary);
+        }
+
+        #tcp-path-panel .tcp-path-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        #tcp-path-panel .tcp-path-close {
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 14px;
+            padding: 2px 6px;
+            border-radius: 8px;
+        }
+
+        #tcp-path-panel .tcp-path-close:hover {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-primary);
+        }
+
+        #tcp-path-panel label {
+            display: block;
+            margin: 6px 0 2px;
+            color: var(--text-secondary);
+            font-size: 10px;
+        }
+
+        #tcp-path-panel .tcp-path-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 6px 8px;
+        }
+
+        #tcp-path-panel .tcp-path-grid input,
+        #tcp-path-panel select#tcp-path-link-select {
+            width: 100%;
+            padding: 5px 8px;
+            border-radius: 8px;
+            border: 1px solid var(--glass-border);
+            background: rgba(0, 0, 0, 0.15);
+            color: var(--text-primary);
+            font-size: 11px;
+            box-sizing: border-box;
+        }
+
+        [data-theme="light"] #tcp-path-panel .tcp-path-grid input,
+        [data-theme="light"] #tcp-path-panel select#tcp-path-link-select {
+            background: rgba(255, 255, 255, 0.7);
+        }
+
+        #tcp-path-panel .tcp-path-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 12px;
+        }
+
+        #tcp-path-panel .tcp-path-actions button {
+            flex: 1;
+            min-width: 88px;
+            padding: 6px 8px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-primary);
+            font-size: 11px;
+            cursor: pointer;
+        }
+
+        #tcp-path-panel .tcp-path-actions button:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        #tcp-path-panel #tcp-path-save {
+            width: 100%;
+            background: var(--accent);
+            color: #fff;
+            border-color: transparent;
+        }
+
+        #tcp-path-panel #tcp-path-save:hover {
+            filter: brightness(1.05);
+        }
+
+        #tcp-path-panel .tcp-path-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 8px;
+        }
+
+        #tcp-path-panel .tcp-path-step {
+            border-radius: 10px;
+            padding: 8px 10px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--glass-border);
+        }
+
+        [data-theme="light"] #tcp-path-panel .tcp-path-step {
+            background: rgba(0, 0, 0, 0.03);
+        }
+
+        #tcp-path-panel .tcp-path-step-a {
+            border-left: 3px solid #22dd66;
+        }
+
+        #tcp-path-panel .tcp-path-step-b {
+            border-left: 3px solid #ff9922;
+        }
+
+        #tcp-path-panel .tcp-path-step-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        #tcp-path-panel .tcp-path-step-title {
+            font-weight: 600;
+            font-size: 11px;
+            color: var(--text-primary);
+        }
+
+        #tcp-path-panel .tcp-path-capture-btn {
+            flex-shrink: 0;
+            padding: 4px 10px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            background: rgba(10, 132, 255, 0.25);
+            color: var(--text-primary);
+            font-size: 10px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        #tcp-path-panel .tcp-path-capture-btn:hover {
+            background: rgba(10, 132, 255, 0.4);
+        }
+
+        #tcp-path-panel .tcp-path-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 8px 0 4px;
+            font-size: 10px;
+            color: var(--text-secondary);
+        }
+
+        #tcp-path-panel .tcp-path-swap-btn {
+            padding: 4px 8px;
+            font-size: 10px;
+            border-radius: 8px;
+            border: 1px solid var(--glass-border);
+            background: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+        }
+
+        #tcp-path-panel .tcp-path-swap-btn:hover {
+            color: var(--text-primary);
+            background: rgba(255, 255, 255, 0.06);
         }
 
         .control-bar-select {
@@ -1168,6 +1390,55 @@
             background: rgba(0, 122, 255, 0.18) !important;
         }
 
+        .waypoint-row-waypoint {
+            gap: 4px;
+        }
+
+        .waypoint-drag-handle {
+            cursor: grab;
+            user-select: none;
+            opacity: 0.55;
+            font-size: 11px;
+            padding: 0 2px;
+            flex-shrink: 0;
+            line-height: 1;
+        }
+
+        .waypoint-drag-handle:active {
+            cursor: grabbing;
+        }
+
+        .waypoint-row-waypoint.waypoint-drag-over {
+            outline: 1px dashed rgba(10, 132, 255, 0.9);
+            outline-offset: -2px;
+            border-radius: 6px;
+            background: rgba(0, 122, 255, 0.1);
+        }
+
+        [data-theme="light"] .waypoint-row-waypoint.waypoint-drag-over {
+            background: rgba(0, 122, 255, 0.08);
+        }
+
+        .waypoint-edit-btn {
+            color: var(--text-secondary);
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            font-size: 12px;
+            padding: 0 4px;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+
+        .waypoint-edit-btn:hover {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-primary);
+        }
+
+        [data-theme="light"] .waypoint-edit-btn:hover {
+            background: rgba(0, 0, 0, 0.06);
+        }
+
         .tree-item.selected .name {
             font-weight: 500;
         }
@@ -1322,6 +1593,134 @@
             left: 20px !important;
             width: calc(100vw - 40px) !important;
             height: calc(100vh - 100px) !important;
+        }
+
+        /* Playback floating panel */
+        #floating-playback-panel {
+            top: calc(80px + 340px + 20px);
+            left: calc(100vw - 360px - 20px);
+            width: 360px;
+            height: calc(100vh - 80px - 340px - 40px);
+            transition: all 0.4s var(--spring);
+        }
+
+        #floating-playback-panel.maximized {
+            top: 80px !important;
+            left: 20px !important;
+            width: calc(100vw - 40px) !important;
+            height: calc(100vh - 100px) !important;
+        }
+
+        #floating-playback-panel .floating-panel-content {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .playback-controls-row {
+            display: flex;
+            gap: 8px;
+            padding: 12px 16px;
+            border-bottom: 0.5px solid var(--glass-border);
+            flex-wrap: wrap;
+        }
+
+        .playback-button {
+            flex: 1;
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s var(--spring);
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .playback-button:hover {
+            background: rgba(255, 255, 255, 0.12);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .playback-button:active {
+            transform: translateY(1px);
+        }
+
+        .playback-button.active {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent);
+            box-shadow: 0 2px 8px rgba(10, 132, 255, 0.3);
+        }
+
+        .playback-button.active:hover {
+            box-shadow: 0 4px 16px rgba(10, 132, 255, 0.4);
+        }
+
+        [data-theme="light"] .playback-controls-row {
+            border-bottom-color: rgba(0, 0, 0, 0.08);
+        }
+
+        [data-theme="light"] .playback-button {
+            background: rgba(0, 0, 0, 0.04);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            color: var(--text-primary);
+        }
+
+        [data-theme="light"] .playback-button:hover {
+            background: rgba(0, 0, 0, 0.08);
+        }
+
+        .playback-speed-row {
+            padding: 12px 16px;
+            border-bottom: 0.5px solid var(--glass-border);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .playback-speed-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .playback-speed-slider {
+            width: 100%;
+            height: 4px;
+            border-radius: 2px;
+            background: rgba(255, 255, 255, 0.2);
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .playback-speed-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+            transition: transform 0.2s var(--spring);
+        }
+
+        .playback-speed-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        [data-theme="light"] .playback-speed-row {
+            border-bottom-color: rgba(0, 0, 0, 0.08);
+        }
+
+        [data-theme="light"] .playback-speed-slider {
+            background: rgba(0, 0, 0, 0.1);
         }
 
         .floating-panel-header {
@@ -1483,14 +1882,16 @@
             margin-right: 0;
         }
 
-        #floating-joints-panel .floating-panel-header {
+        #floating-joints-panel .floating-panel-header,
+        #floating-playback-panel .floating-panel-header {
             justify-content: space-between;
             gap: 12px;
             padding: 16px;
             padding-right: 78px;
         }
 
-        #floating-joints-panel .floating-panel-header > span {
+        #floating-joints-panel .floating-panel-header > span,
+        #floating-playback-panel .floating-panel-header > span {
             flex-shrink: 0;
             margin-right: 0;
         }
@@ -1558,20 +1959,20 @@
         }
 
         #floating-joints-panel #reset-joints-btn {
-            padding: 5px 12px;
+            padding: 4px 10px;
             height: auto;
             background: transparent;
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 12px;
             color: var(--text-secondary);
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 500;
             cursor: pointer;
             transition: all 0.3s var(--spring);
             white-space: nowrap;
             flex-shrink: 0;
             pointer-events: auto;
-            min-width: 42px;
+            min-width: 86px;
         }
 
         #floating-joints-panel #reset-joints-btn:hover {
@@ -1583,6 +1984,47 @@
 
         #floating-joints-panel #reset-joints-btn:active {
             transform: scale(0.98);
+        }
+
+        #reset-joints-btn,
+        #reset-base-transform-btn {
+            padding: 4px 10px;
+            height: auto;
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            color: var(--text-secondary);
+            font-size: 10px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s var(--spring);
+            white-space: nowrap;
+            flex-shrink: 0;
+            pointer-events: auto;
+            min-width: 86px;
+        }
+
+        #reset-joints-btn:hover,
+        #reset-base-transform-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+            transform: scale(1.05);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+        }
+
+        #reset-joints-btn:active,
+        #reset-base-transform-btn:active {
+            transform: scale(0.98);
+        }
+
+        [data-theme="light"] #reset-joints-btn,
+        [data-theme="light"] #reset-base-transform-btn {
+            border-color: rgba(0, 0, 0, 0.1);
+        }
+
+        [data-theme="light"] #reset-joints-btn:hover,
+        [data-theme="light"] #reset-base-transform-btn:hover {
+            background: rgba(0, 0, 0, 0.05);
         }
 
         [data-theme="light"] #floating-joints-panel #reset-joints-btn {
@@ -1680,20 +2122,20 @@
         }
 
         #floating-joints-panel #ignore-limits {
-            padding: 5px 12px;
+            padding: 4px 10px;
             height: auto;
             background: transparent;
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 12px;
             color: var(--text-secondary);
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 500;
             cursor: pointer;
             transition: all 0.3s var(--spring);
             white-space: nowrap;
             flex-shrink: 0;
             pointer-events: auto;
-            min-width: 42px;
+            min-width: 60px;
         }
 
         #floating-joints-panel #ignore-limits:hover {
@@ -1991,6 +2433,7 @@
         }
 
         .joint-value-input-container {
+.vector-control { display: flex; align-items: center; margin-bottom: 8px; } .vector-label { width: 80px; font-size: 12px; } .vector-inputs { display: flex; gap: 4px; } .vector-input { width: 60px; }
             display: flex;
             align-items: center;
             gap: 3px;
@@ -2904,29 +3347,91 @@
         <div id="canvas-container">
             <div id="top-control-bar">
                 <div class="control-bar-section">
-                    <button class="control-button active" id="show-visual" data-checked="true">
-                        <span data-i18n="visual"></span>
+                    <div class="toolbar-visual-dropdown" id="visual-options-dropdown">
+                        <button type="button" class="tool-button" id="visual-options-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="visual-options-panel">
+                            <span class="tool-button-text" data-i18n="visualOptions"></span>
+                        </button>
+                        <div class="toolbar-visual-dropdown-panel" id="visual-options-panel" role="menu">
+                            <button type="button" class="control-button active" id="show-visual" data-checked="true" role="menuitem">
+                                <span data-i18n="visual"></span>
+                            </button>
+                            <button type="button" class="control-button" id="show-collision" data-checked="false" role="menuitem">
+                                <span data-i18n="collision"></span>
+                            </button>
+                            <button type="button" class="control-button" id="show-inertia" data-checked="false" role="menuitem">
+                                <span data-i18n="inertia"></span>
+                            </button>
+                            <button type="button" class="control-button" id="show-com" data-checked="false" role="menuitem">
+                                <span data-i18n="com"></span>
+                            </button>
+                            <button type="button" class="control-button" id="toggle-axes-btn" data-checked="false" role="menuitem">
+                                <span data-i18n="axes"></span>
+                            </button>
+                            <button type="button" class="control-button" id="toggle-joint-axes-btn" data-checked="false" role="menuitem">
+                                <span data-i18n="jointAxes"></span>
+                            </button>
+                            <div class="toolbar-divider"></div>
+                            <button type="button" class="control-button" id="move-along-axis-toggle" data-checked="false" role="menuitem">
+                                <span data-i18n="moveAlongAxis"></span>
+                            </button>
+                            <button type="button" class="control-button active" id="move-along-axis-x" data-checked="true" role="menuitem">X</button>
+                            <button type="button" class="control-button" id="move-along-axis-y" data-checked="false" role="menuitem">Y</button>
+                            <button type="button" class="control-button" id="move-along-axis-z" data-checked="false" role="menuitem">Z</button>
+                            <button type="button" class="control-button active" id="toggle-shadow" data-checked="true" role="menuitem">
+                                <span data-i18n="shadow"></span>
+                            </button>
+                            <button type="button" class="control-button active" id="toggle-lighting" data-checked="true" role="menuitem">
+                                <span data-i18n="lighting"></span>
+                            </button>
+                            <button type="button" class="control-button" id="toggle-tcp-path-viz" data-checked="false" role="menuitem">
+                                <span data-i18n="showTcpPath"></span>
+                            </button>
+                            <div class="toolbar-divider"></div>
+                            <button type="button" class="control-button" id="language-toggle">
+                                <span class="tool-button-text" data-i18n="language"></span>
+                            </button>
+                            <button type="button" class="control-button" id="theme-toggle">
+                                <span class="tool-button-icon">🌙</span>
+                            </button>
+                            <div class="toolbar-divider"></div>
+                            <div id="unit-toggle" style="margin: 4px 6px 0; display:flex; background: rgba(255,255,255,0.08); border-radius: 12px; padding: 3px; gap:2px; flex-wrap:wrap;">
+                                <button id="unit-rad" class="active" data-i18n="radian"></button>
+                                <button id="unit-deg" data-i18n="degree"></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="control-bar-divider"></div>
+
+                <div class="control-bar-section">
+                    <button class="control-button" id="save-pos-btn" type="button">
+                        <span data-i18n="savePos">MOVE_J</span>
                     </button>
-                    <button class="control-button" id="show-collision" data-checked="false">
-                        <span data-i18n="collision"></span>
+                    <button class="control-button" id="tcp-path-btn" type="button">
+                        <span data-i18n="tcpPathShort">MOVE_L</span>
                     </button>
-                    <button class="control-button" id="show-inertia" data-checked="false">
-                        <span data-i18n="inertia"></span>
+                    <button class="control-button" id="tcp-path-c-btn" type="button">
+                        <span data-i18n="tcpPathShortC">MOVE_C</span>
                     </button>
-                    <button class="control-button" id="show-com" data-checked="false">
-                        <span data-i18n="com"></span>
+                    <button class="control-button" id="replay-btn" type="button" title="Play">
+                        <span data-i18n="play">Play</span>
                     </button>
-                    <button class="control-button" id="toggle-axes-btn" data-checked="false">
-                        <span data-i18n="axes"></span>
+                    <button class="control-button" id="pause-btn" type="button" title="Pause">
+                        <span data-i18n="pauseReplay">⏸</span>
                     </button>
-                    <button class="control-button" id="toggle-joint-axes-btn" data-checked="false">
-                        <span data-i18n="jointAxes"></span>
+                    <button class="control-button active" id="loop-btn" type="button" title="Loop">
+                        <span data-i18n="loopReplay">Loop</span>
                     </button>
-                    <button class="control-button active" id="toggle-shadow" data-checked="true">
-                        <span data-i18n="shadow"></span>
+                    <span id="replay-seg-status" style="font-size:11px;color:var(--text-secondary);white-space:nowrap;margin-left:10px;"></span>
+                    <button class="control-button" id="step-btn" type="button" title="Step">
+                        <span data-i18n="stepReplay">Step</span>
                     </button>
-                    <button class="control-button active" id="toggle-lighting" data-checked="true">
-                        <span data-i18n="lighting"></span>
+                    <button class="control-button" id="undo-btn" type="button" title="Undo">
+                        <span data-i18n="undo"></span>
+                    </button>
+                    <button class="control-button" id="redo-btn" type="button" title="Redo">
+                        <span data-i18n="redo"></span>
                     </button>
                 </div>
 
@@ -2950,29 +3455,149 @@
                         <span class="tool-button-text" data-i18n="files"></span>
                     </button>
                     <button class="tool-button active" id="toggle-joints-panel">
-                        <span class="tool-button-text" data-i18n="joints"></span>
-                    </button>
-                    <button class="tool-button" id="toggle-model-tree">
-                        <span class="tool-button-text" data-i18n="structure"></span>
-                    </button>
-                    <button class="tool-button" id="open-editor-btn">
-                        <span class="tool-button-text" data-i18n="edit"></span>
+                        <span class="tool-button-text" data-i18n="property"></span>
                     </button>
                 </div>
 
                 <div class="control-bar-divider"></div>
 
                 <div class="control-bar-section">
-                    <button class="tool-button" id="help-button">
-                        <span class="tool-button-text" data-i18n="help"></span>
-                    </button>
-                    <button class="tool-button" id="language-toggle">
-                        <span class="tool-button-text" data-i18n="language"></span>
-                    </button>
-                    <button class="tool-button" id="theme-toggle">
-                        <span class="tool-button-icon">🌙</span>
-                    </button>
+                    
                 </div>
+            </div>
+
+            <div id="tcp-path-panel" data-tcp-mode="moveL">
+                <div class="tcp-path-header">
+                    <span data-i18n="tcpPathTitle"></span>
+                    <button type="button" class="tcp-path-close" id="tcp-path-close" aria-label="Close">✕</button>
+                </div>
+                <div style="font-size: 10px; color: var(--text-secondary); margin-bottom: 6px; line-height: 1.35;" data-i18n="tcpPathFlow"></div>
+                <label for="tcp-path-link-select" data-i18n="tcpPathLink"></label>
+                <select id="tcp-path-link-select"></select>
+                <div class="tcp-path-mode-row" style="display:flex;gap:6px;margin:8px 0;flex-wrap:wrap;">
+                    <button type="button" class="control-button tcp-mode-btn active" id="tcp-mode-l" data-i18n="tcpModeL">MOVE_L</button>
+                    <button type="button" class="control-button tcp-mode-btn" id="tcp-mode-c" data-i18n="tcpModeC">MOVE_C</button>
+                </div>
+                <div class="tcp-teach-reset-row" style="display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span id="reset-scope-indicator" style="font-size:10px;color:var(--text-secondary);white-space:nowrap;" data-i18n="resetScopeTeachB"></span>
+                        <button type="button" class="control-button tcp-teach-scope-btn" id="tcp-teach-reset-scope-a">A</button>
+                        <button type="button" class="control-button tcp-teach-scope-btn active" id="tcp-teach-reset-scope-b">B</button>
+                        <button type="button" class="control-button tcp-teach-scope-btn" id="tcp-teach-reset-scope-w">W</button>
+                    </div>
+                    <button type="button" class="control-button" id="tcp-teach-reset-btn" data-i18n="tcpTeachReset"></button>
+                </div>
+                <div class="tcp-path-steps">
+                    <div class="tcp-path-step tcp-path-step-a">
+                        <div class="tcp-path-step-head">
+                            <span class="tcp-path-step-title" data-i18n="tcpPathPointA"></span>
+                            <button type="button" class="tcp-path-capture-btn" id="tcp-path-capture-a" data-i18n="tcpPathCaptureHere" style="display:none" tabindex="-1" aria-hidden="true"></button>
+                        </div>
+                        <div class="tcp-path-grid">
+                            <div>
+                                <label for="tcp-a-x">X</label>
+                                <input type="number" id="tcp-a-x" step="0.01" value="0" readonly>
+                            </div>
+                            <div>
+                                <label for="tcp-a-y">Y</label>
+                                <input type="number" id="tcp-a-y" step="0.01" value="0" readonly>
+                            </div>
+                            <div>
+                                <label for="tcp-a-z">Z</label>
+                                <input type="number" id="tcp-a-z" step="0.01" value="0" readonly>
+                            </div>
+                            <div>
+                                <label for="tcp-a-roll" data-i18n="tcpRoll"></label>
+                                <input type="number" id="tcp-a-roll" step="any" value="0" readonly>
+                            </div>
+                            <div>
+                                <label for="tcp-a-pitch" data-i18n="tcpPitch"></label>
+                                <input type="number" id="tcp-a-pitch" step="any" value="0" readonly>
+                            </div>
+                            <div>
+                                <label for="tcp-a-yaw" data-i18n="tcpYaw"></label>
+                                <input type="number" id="tcp-a-yaw" step="any" value="0" readonly>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="tcp-path-step tcp-path-step-w" id="tcp-path-step-w" style="display:none;">
+                        <div class="tcp-path-step-head">
+                            <span class="tcp-path-step-title" data-i18n="tcpPathPointW"></span>
+                            <button type="button" class="tcp-path-capture-btn" id="tcp-path-capture-w" data-i18n="tcpPathCaptureHere"></button>
+                        </div>
+                        <div class="tcp-path-grid">
+                            <div>
+                                <label for="tcp-w-x">X</label>
+                                <input type="number" id="tcp-w-x" step="0.01" value="0">
+                            </div>
+                            <div>
+                                <label for="tcp-w-y">Y</label>
+                                <input type="number" id="tcp-w-y" step="0.01" value="0">
+                            </div>
+                            <div>
+                                <label for="tcp-w-z">Z</label>
+                                <input type="number" id="tcp-w-z" step="0.01" value="0">
+                            </div>
+                            <div>
+                                <label for="tcp-w-roll" data-i18n="tcpRoll"></label>
+                                <input type="number" id="tcp-w-roll" step="any" value="0">
+                            </div>
+                            <div>
+                                <label for="tcp-w-pitch" data-i18n="tcpPitch"></label>
+                                <input type="number" id="tcp-w-pitch" step="any" value="0">
+                            </div>
+                            <div>
+                                <label for="tcp-w-yaw" data-i18n="tcpYaw"></label>
+                                <input type="number" id="tcp-w-yaw" step="any" value="0">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="tcp-path-step tcp-path-step-b">
+                        <div class="tcp-path-step-head">
+                            <span class="tcp-path-step-title" data-i18n="tcpPathPointB"></span>
+                            <button type="button" class="tcp-path-capture-btn" id="tcp-path-capture-b" data-i18n="tcpPathCaptureHere"></button>
+                        </div>
+                        <div class="tcp-path-grid">
+                            <div>
+                                <label for="tcp-b-x">X</label>
+                                <input type="number" id="tcp-b-x" step="0.01" value="0">
+                            </div>
+                            <div>
+                                <label for="tcp-b-y">Y</label>
+                                <input type="number" id="tcp-b-y" step="0.01" value="0">
+                            </div>
+                            <div>
+                                <label for="tcp-b-z">Z</label>
+                                <input type="number" id="tcp-b-z" step="0.01" value="0">
+                            </div>
+                            <div>
+                                <label for="tcp-b-roll" data-i18n="tcpRoll"></label>
+                                <input type="number" id="tcp-b-roll" step="any" value="0">
+                            </div>
+                            <div>
+                                <label for="tcp-b-pitch" data-i18n="tcpPitch"></label>
+                                <input type="number" id="tcp-b-pitch" step="any" value="0">
+                            </div>
+                            <div>
+                                <label for="tcp-b-yaw" data-i18n="tcpYaw"></label>
+                                <input type="number" id="tcp-b-yaw" step="any" value="0">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="tcp-path-meta">
+                    <span><span data-i18n="tcpPathDistance"></span> <span id="tcp-path-dist-value">0.000</span> m</span>
+                    <button type="button" class="tcp-path-swap-btn" id="tcp-path-swap" data-i18n="tcpPathSwap" style="display:none" tabindex="-1" aria-hidden="true"></button>
+                </div>
+                <div style="font-size: 10px; color: var(--text-secondary); line-height: 1.35;" data-i18n="tcpSpeedUsesPlayback"></div>
+                <div id="tcp-ik-status-wrap" style="margin: 8px 0;">
+                    <div id="tcp-ik-status-bar" style="height: 6px; border-radius: 3px; background: var(--glass-border); transition: background 0.15s;"></div>
+                    <div id="tcp-ik-status-text" style="font-size: 10px; margin-top: 4px; line-height: 1.35;"></div>
+                </div>
+                <div class="tcp-path-actions">
+                    <button type="button" id="tcp-path-save" data-i18n="tcpSavePath"></button>
+                </div>
+                <div style="margin-top: 8px; font-size: 10px; color: var(--text-secondary); line-height: 1.35;" data-i18n="tcpPathNote"></div>
             </div>
 
             <div id="mujoco-simulation-bar" style="display:none;">
@@ -2988,9 +3613,30 @@
 
             <div id="floating-files-panel" class="floating-panel">
                 <div class="floating-panel-header">
-                    <span data-i18n="fileList"></span>
-                    <button class="panel-maximize-btn" data-panel-id="floating-files-panel">⛶</button>
-                    <button class="panel-close-btn" data-panel="floating-files-panel">✕</button>
+                    <span data-i18n="projectList"></span>
+                    <div style="display: flex; gap: 4px;">
+                        <button class="panel-maximize-btn" data-panel-id="floating-files-panel">⛶</button>
+                        <button class="panel-close-btn" data-panel="floating-files-panel">✕</button>
+                    </div>
+                </div>
+                <div class="playback-controls-row" style="display: flex; gap: 8px; padding: 12px 16px; border-bottom: 0.5px solid var(--glass-border); align-items: center; background: rgba(0,0,0,0.02);">
+<button class="control-button" id="add-trajectory-btn" title="Upload Folder">➕</button>
+                    <div style="width: 1px; height: 16px; background: var(--glass-border); margin: 0 4px;"></div>
+                    <div style="display: flex; align-items: center; flex: 1; gap: 8px;">
+                        <span data-i18n="playbackSpeed" style="font-size: 11px; color: var(--text-secondary); white-space: nowrap;"></span>
+                        <input type="range" id="playback-speed-slider" min="1" max="100" value="10" class="playback-speed-slider" style="flex: 1;">
+                        <span id="playback-speed-value" style="font-size: 11px; color: var(--text-secondary); width: 32px; text-align: right;">10%</span>
+                    </div>
+                    <div style="width: 1px; height: 16px; background: var(--glass-border); margin: 0 4px;"></div>
+                    <button class="control-button" id="clear-pos-btn" type="button" title="Clear trajectory">
+                        <span data-i18n="clearTrajectory">Clear trajectory</span>
+                    </button>
+                    <button class="control-button" id="export-program-btn" type="button" title="Export program">
+                        <span data-i18n="exportProgram">Export program</span>
+                    </button>
+                    <button class="control-button" id="export-program-xml-btn" type="button" title="Export XML">
+                        <span data-i18n="exportProgramXml">Export XML</span>
+                    </button>
                 </div>
                 <div class="floating-panel-content" id="model-list">
                     <div class="empty-state" data-i18n="noFolder"></div>
@@ -2999,17 +3645,16 @@
 
             <div id="floating-joints-panel" class="floating-panel">
                 <div class="floating-panel-header">
-                    <span data-i18n="jointControl"></span>
+                    <span data-i18n="property"></span>
                     <div class="joints-panel-controls">
-                        <div id="unit-toggle">
-                            <button id="unit-rad" class="active" data-i18n="radian"></button>
-                            <button id="unit-deg" data-i18n="degree"></button>
-                        </div>
-                        <button class="control-button" id="reset-joints-btn">
-                            <span data-i18n="reset"></span>
-                        </button>
                         <button class="control-button active" id="ignore-limits" data-checked="true">
                             <span data-i18n="limits"></span>
+                        </button>
+                        <button class="control-button" id="reset-joints-btn" type="button">
+                            <span data-i18n="resetJoints"></span>
+                        </button>
+                        <button class="control-button" id="reset-base-transform-btn" type="button">
+                            <span data-i18n="resetBaseTransform"></span>
                         </button>
                         <button class="panel-maximize-btn" data-panel-id="floating-joints-panel">⛶</button>
                         <button class="panel-close-btn" data-panel="floating-joints-panel">✕</button>
@@ -3017,27 +3662,6 @@
                 </div>
                 <div class="floating-panel-content" id="joint-controls">
                     <div class="empty-state" data-i18n="noModel"></div>
-                </div>
-            </div>
-
-            <div id="floating-model-tree" class="floating-panel">
-                <div class="floating-panel-header">
-                    <span data-i18n="modelStructure"></span>
-                    <button class="panel-maximize-btn" data-panel-id="floating-model-tree">⛶</button>
-                    <button class="panel-close-btn" data-panel="floating-model-tree">✕</button>
-                </div>
-                <div class="graph-controls-hint" data-i18n="graphHint"></div>
-                <div class="model-graph-content">
-                    <div class="model-graph-wrapper">
-                        <svg id="model-graph-svg">
-                            <defs>
-                                <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
-                                    <polygon points="0 0, 10 3, 0 6" fill="#888" />
-                                </marker>
-                            </defs>
-                        </svg>
-                        <div id="graph-empty-state" class="empty-state" data-i18n="noModel"></div>
-                    </div>
                 </div>
             </div>
 
@@ -3090,28 +3714,6 @@
                     </div>
 
                     <!-- SUPPORT_SECTION_PLACEHOLDER -->
-                </div>
-            </div>
-
-            <div id="code-editor-panel" class="floating-panel">
-                <div class="code-editor-header">
-                    <div class="code-editor-title">
-                        <span data-i18n="codeEditor"></span>
-                    </div>
-                    <div class="code-editor-actions">
-                        <button class="code-editor-btn" id="reload-btn" data-i18n="reload"></button>
-                        <button class="code-editor-btn primary" id="save-btn" data-i18n="download"></button>
-                    </div>
-                    <button class="panel-maximize-btn" data-panel-id="code-editor-panel">⛶</button>
-                    <button class="panel-close-btn" id="close-editor-btn">✕</button>
-                </div>
-                <div class="code-editor-info-bar">
-                    <input type="text" class="code-editor-filename-input" id="editor-filename-input" placeholder="newfile.xml" />
-                    <span class="code-editor-filename" id="editor-filename" data-i18n="noFileOpen"></span>
-                    <span class="code-editor-save-status saved" id="editor-save-status" data-i18n="saved"></span>
-                </div>
-                <div id="code-editor-content">
-                    <div id="code-editor-wrapper" style="height: 100%;"></div>
                 </div>
             </div>
         </div>

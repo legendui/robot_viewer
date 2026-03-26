@@ -48,7 +48,7 @@ export class PanelManager {
 
         // Bring to front
         const bringToFront = () => {
-            const allPanels = document.querySelectorAll('.floating-panel, #code-editor-panel');
+            const allPanels = document.querySelectorAll('.floating-panel');
             let maxZIndex = 50;
 
             allPanels.forEach(p => {
@@ -143,7 +143,7 @@ export class PanelManager {
 
             const target = e.target;
             if (target.tagName === 'BUTTON' || target.tagName === 'SELECT' ||
-                target.closest('button') || target.closest('.code-editor-actions')) {
+                target.closest('button')) {
                 return;
             }
 
@@ -262,7 +262,6 @@ export class PanelManager {
         this.registerPanel('floating-joints-panel');
         this.registerPanel('floating-model-tree');
         this.registerPanel('floating-help-panel');
-        this.registerPanel('code-editor-panel', '.code-editor-header');
 
         // Setup all maximize buttons (common functionality)
         this.setupMaximizeButtons();

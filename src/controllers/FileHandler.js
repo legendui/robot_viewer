@@ -45,13 +45,24 @@ export class FileHandler {
         });
 
         let dragCounter = 0;
+
+        const isOsFileDrag = (e) => {
+            if (typeof window !== 'undefined' && window.__robotViewerWaypointDrag) return false;
+            const types = e.dataTransfer?.types;
+            if (!types) return false;
+            return Array.from(types).includes('Files');
+        };
+
         body.addEventListener('dragenter', (e) => {
+            if (!isOsFileDrag(e)) return;
             dragCounter++;
             const dropZone = document.getElementById('drop-zone');
             if (dropZone) dropZone.classList.add('drag-over');
         }, false);
 
         body.addEventListener('dragleave', (e) => {
+            if (typeof window !== 'undefined' && window.__robotViewerWaypointDrag) return;
+            if (dragCounter === 0) return;
             dragCounter--;
             if (dragCounter === 0) {
                 const dropZone = document.getElementById('drop-zone');
@@ -63,6 +74,9 @@ export class FileHandler {
             dragCounter = 0;
             const dropZone = document.getElementById('drop-zone');
             if (dropZone) dropZone.classList.remove('drag-over');
+            if (typeof window !== 'undefined' && window.__robotViewerWaypointDrag) {
+                return;
+            }
             this.handleDrop(e);
         }, false);
     }
@@ -75,7 +89,6 @@ export class FileHandler {
         const items = e.dataTransfer.items;
         if (!items || items.length === 0) return;
 
-        this.fileMap.clear();
 
         const entries = [];
         for (let i = 0; i < items.length; i++) {
@@ -106,9 +119,19 @@ export class FileHandler {
                 const loadableFiles = await this.findAllLoadableFiles(Array.from(files));
 
                 if (loadableFiles.length > 0) {
+                    const isFolderLikeDrop = Array.from(files).some(f => f.webkitRelativePath && f.webkitRelativePath.includes('/'));
+
                     this.availableModels = loadableFiles;
                     this.onFilesLoaded?.(loadableFiles);
-                    await this.loadFileOrMesh(loadableFiles[0]);
+
+                    const modelLoadables = loadableFiles.filter(f => f.category === 'model');
+                    if (isFolderLikeDrop && modelLoadables.length > 0) {
+                        for (const fileInfo of modelLoadables) {
+                            await this.loadFile(fileInfo.file);
+                        }
+                    } else {
+                        await this.loadFileOrMesh(loadableFiles[0]);
+                    }
                 }
             }
         }
@@ -145,7 +168,14 @@ export class FileHandler {
         this.onFilesLoaded?.(loadableFiles);
 
         if (loadableFiles.length > 0) {
-            await this.loadFileOrMesh(loadableFiles[0]);
+            const modelLoadables = loadableFiles.filter(f => f.category === 'model');
+            if (modelLoadables.length > 0) {
+                for (const fileInfo of modelLoadables) {
+                    await this.loadFile(fileInfo.file);
+                }
+            } else {
+                await this.loadFileOrMesh(loadableFiles[0]);
+            }
         }
     }
 

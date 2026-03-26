@@ -179,13 +179,13 @@ export class CoordinateAxesManager {
         }
 
         // Dynamically adjust axis length based on link size
-        // Axis length = 25% of link size, minimum 3cm, maximum 50cm
-        const axesSize = Math.max(0.03, Math.min(linkSize * 0.25, 0.5));
+        // Axis length = 35% of link size, minimum 6cm, maximum 80cm
+        const axesSize = Math.max(0.06, Math.min(linkSize * 0.35, 0.8));
         const axesGroup = new THREE.Group();
         axesGroup.name = `${linkName}_axes`;
 
         // Create three axes, thickness proportional to length
-        const axisRadius = Math.max(0.001, axesSize * 0.015); // 1.5% of length, minimum 1mm
+        const axisRadius = Math.max(0.001, axesSize * 0.02); // 2% of length, minimum 1mm
         const axisGeometry = new THREE.CylinderGeometry(axisRadius, axisRadius, axesSize, 8);
 
         // X axis (red) - using lit material
@@ -411,6 +411,17 @@ export class CoordinateAxesManager {
         this.linkAxesHelpers.forEach((axes) => {
             axes.visible = false;
         });    }
+
+    /**
+     * Temporarily show only one link's coordinate axes.
+     * Restoring is handled by the caller (showAllAxes/hideAllAxes).
+     */
+    showOnlyLinkAxes(linkName) {
+        this.showAxesEnabled = true;
+        this.linkAxesHelpers.forEach((axes, name) => {
+            axes.visible = name === linkName;
+        });
+    }
 
     /**
      * Show all joint axes

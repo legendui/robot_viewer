@@ -7,12 +7,13 @@ export class FileTreeView {
     constructor() {
         this.availableModels = [];
         this.onFileClick = null;
+        this.onLoadedModelClick = null;
     }
 
     /**
      * Update file tree
      */
-    updateFileTree(files, fileMap, preserveState = false) {
+    updateFileTree(files, fileMap, preserveState = false, loadedModels = [], activeModelId = null) {
         this.availableModels = files;
         const listContainer = document.getElementById('model-list');
         if (!listContainer) return;
@@ -22,17 +23,252 @@ export class FileTreeView {
 
         listContainer.innerHTML = '';
 
-        if (files.length === 0) {
-            this.showLoadButton(listContainer);
-            return;
+        if (loadedModels && loadedModels.length > 0) {
+            this.buildLoadedModelsSection(listContainer, loadedModels, activeModelId);
+            
+            // Add a small divider before the files tree
+            const divider = document.createElement('div');
+            divider.style.height = '1px';
+            divider.style.background = 'var(--glass-border)';
+            divider.style.margin = '12px 0';
+            listContainer.appendChild(divider);
         }
 
-        this.buildFileTree(listContainer, files, fileMap);
+        if (files.length === 0 && (!loadedModels || loadedModels.length === 0)) {
+            this.showLoadButton(listContainer);
+            return;
+        } else if (files.length > 0) {
+            // "Workspace Files" section header
+            const wsHeader = document.createElement('div');
+            wsHeader.style.fontSize = '12px';
+            wsHeader.style.fontWeight = '600';
+            wsHeader.style.color = 'var(--text-secondary)';
+            wsHeader.style.padding = '4px 12px';
+            wsHeader.style.marginBottom = '4px';
+            wsHeader.textContent = window.i18n?.t('workspaceFiles') || 'Workspace Files';
+            listContainer.appendChild(wsHeader);
+
+            this.buildFileTree(listContainer, files, fileMap);
+        }
 
         // Restore expanded state
         if (preserveState && expandedPaths.length > 0) {
             setTimeout(() => this.restoreTreeState(expandedPaths), 0);
         }
+    }
+
+    buildLoadedModelsSection(container, loadedModels, activeModelId) {
+        const header = document.createElement('div');
+        header.style.fontSize = '12px';
+        header.style.fontWeight = '600';
+        header.style.color = 'var(--text-secondary)';
+        header.style.padding = '4px 12px';
+        header.style.marginBottom = '4px';
+        header.textContent = window.i18n?.t('loadedRobots') || 'Loaded Robots';
+        container.appendChild(header);
+
+        loadedModels.forEach(model => {
+            const item = document.createElement('div');
+            item.className = 'tree-item file-item';
+            if (model.uuid === activeModelId) {
+                item.classList.add('selected');
+            }
+
+            // Robot icon
+            const icon = document.createElement('span');
+            icon.className = 'tree-icon file-icon';
+            icon.textContent = '🤖';
+
+            // Robot name
+            const text = document.createElement('span');
+            text.className = 'tree-text';
+            text.textContent = model.displayName || model.name || 'Robot';
+
+            item.appendChild(icon);
+            item.appendChild(text);
+
+            item.addEventListener('click', (e) => {
+                e.stopPropagation();
+                // Remove active class from all
+                container.querySelectorAll('.file-item').forEach(el => el.classList.remove('selected'));
+                item.classList.add('selected');
+                if (this.onLoadedModelClick) {
+                    this.onLoadedModelClick(model);
+                }
+            });
+
+            container.appendChild(item);
+
+            // Render waypoints sub-tree
+            if (model.savedPositions && model.savedPositions.length > 0) {
+                const subTree = document.createElement('div');
+                subTree.style.paddingLeft = '20px';
+                let jointIdx = 0;
+                let tcpIdx = 0;
+
+                model.savedPositions.forEach((pos, index) => {
+                    const isTcp = pos.type === 'tcpLine' || pos.type === 'tcpCurve';
+                    const wpItem = document.createElement('div');
+                    wpItem.className = 'tree-item waypoint-row-waypoint';
+                    wpItem.style.display = 'flex';
+                    wpItem.style.alignItems = 'center';
+                    wpItem.style.cursor = 'default';
+                    wpItem.style.paddingRight = '4px';
+                    wpItem.dataset.waypointIndex = String(index);
+                    wpItem.dataset.modelUuid = model.uuid;
+
+                    const dragHandle = document.createElement('span');
+                    dragHandle.className = 'waypoint-drag-handle';
+                    dragHandle.textContent = '⋮⋮';
+                    dragHandle.draggable = true;
+                    dragHandle.title = window.i18n?.t('dragWaypoint') || 'Reorder';
+                    dragHandle.setAttribute('data-i18n-title', 'dragWaypoint');
+
+                    const wpLeft = document.createElement('div');
+                    wpLeft.style.display = 'flex';
+                    wpLeft.style.alignItems = 'center';
+                    wpLeft.style.flex = '1';
+                    wpLeft.style.minWidth = '0';
+
+                    const wpIcon = document.createElement('span');
+                    wpIcon.className = 'tree-icon';
+                    wpIcon.textContent = isTcp ? '📐' : '📍';
+
+                    const wpText = document.createElement('span');
+                    wpText.className = 'tree-text';
+                    wpText.style.flex = '1';
+                    if (isTcp) {
+                        tcpIdx += 1;
+                        wpText.textContent =
+                            pos.type === 'tcpCurve'
+                                ? `${window.i18n?.t('tcpCurveItem') || 'MOVE_C'} ${tcpIdx}`
+                                : `${window.i18n?.t('tcpPathItem') || 'MOVE_L'} ${tcpIdx}`;
+                    } else {
+                        jointIdx += 1;
+                        wpText.textContent = `${window.i18n?.t('position') || 'Pos'} ${jointIdx}`;
+                    }
+
+                    const wpSpeed = document.createElement('span');
+                    wpSpeed.style.fontSize = '10px';
+                    wpSpeed.style.color = 'var(--text-secondary)';
+                    wpSpeed.style.marginLeft = '6px';
+                    wpSpeed.style.flexShrink = '0';
+                    if (isTcp) {
+                        const sp =
+                            pos.speed ??
+                            pos.playbackSpeed ??
+                            (pos.linearSpeed != null ? 100 : null);
+                        wpSpeed.textContent = sp != null ? `${sp}%` : '';
+                    } else {
+                        wpSpeed.textContent = pos.speed ? `${pos.speed}%` : '100%';
+                    }
+
+                    wpLeft.appendChild(wpIcon);
+                    wpLeft.appendChild(wpText);
+                    wpLeft.appendChild(wpSpeed);
+
+                    const wpEdit = document.createElement('button');
+                    wpEdit.type = 'button';
+                    wpEdit.className = 'waypoint-edit-btn';
+                    wpEdit.textContent = '✎';
+                    wpEdit.title = window.i18n?.t('editWaypoint') || 'Edit';
+                    wpEdit.setAttribute('data-i18n-title', 'editWaypoint');
+                    wpEdit.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        if (window.editWaypoint) window.editWaypoint(model.uuid, index);
+                    });
+
+                    const wpDel = document.createElement('button');
+                    wpDel.className = 'card-action-btn';
+                    wpDel.innerHTML = '✕';
+                    wpDel.style.color = '#ff6b6b';
+                    wpDel.style.background = 'transparent';
+                    wpDel.style.border = 'none';
+                    wpDel.style.cursor = 'pointer';
+                    wpDel.style.display = 'flex';
+                    wpDel.style.alignItems = 'center';
+                    wpDel.style.justifyContent = 'center';
+                    wpDel.style.width = '24px';
+                    wpDel.style.height = '24px';
+                    wpDel.style.borderRadius = '4px';
+
+                    wpDel.addEventListener('mouseenter', () => {
+                        wpDel.style.background = 'rgba(255, 107, 107, 0.1)';
+                    });
+                    wpDel.addEventListener('mouseleave', () => {
+                        wpDel.style.background = 'transparent';
+                    });
+
+                    wpDel.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        if (window.removeWaypoint) {
+                            window.removeWaypoint(model.uuid, index);
+                        }
+                    });
+
+                    dragHandle.addEventListener('dragstart', (e) => {
+                        e.stopPropagation();
+                        window.__robotViewerWaypointDrag = true;
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData(
+                            'application/x-robot-viewer-waypoint',
+                            JSON.stringify({ uuid: model.uuid, index })
+                        );
+                        wpItem.style.opacity = '0.45';
+                    });
+                    dragHandle.addEventListener('dragend', () => {
+                        window.__robotViewerWaypointDrag = false;
+                        wpItem.style.opacity = '1';
+                        document.querySelectorAll('.waypoint-drag-over').forEach((el) => {
+                            el.classList.remove('waypoint-drag-over');
+                        });
+                    });
+
+                    wpItem.addEventListener('dragover', (e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                    });
+                    wpItem.addEventListener('dragenter', (e) => {
+                        e.preventDefault();
+                        wpItem.classList.add('waypoint-drag-over');
+                    });
+                    wpItem.addEventListener('dragleave', (e) => {
+                        if (!wpItem.contains(e.relatedTarget)) {
+                            wpItem.classList.remove('waypoint-drag-over');
+                        }
+                    });
+                    wpItem.addEventListener('drop', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        wpItem.classList.remove('waypoint-drag-over');
+                        let payload = null;
+                        try {
+                            payload = JSON.parse(
+                                e.dataTransfer.getData('application/x-robot-viewer-waypoint') || '{}'
+                            );
+                        } catch {
+                            payload = null;
+                        }
+                        if (!payload || payload.uuid !== model.uuid || window.reorderWaypoint == null) {
+                            return;
+                        }
+                        const fromIdx = Number(payload.index);
+                        const toIdx = index;
+                        if (Number.isFinite(fromIdx) && Number.isFinite(toIdx)) {
+                            window.reorderWaypoint(model.uuid, fromIdx, toIdx);
+                        }
+                    });
+
+                    wpItem.appendChild(dragHandle);
+                    wpItem.appendChild(wpLeft);
+                    wpItem.appendChild(wpEdit);
+                    wpItem.appendChild(wpDel);
+                    subTree.appendChild(wpItem);
+                });
+                
+                container.appendChild(subTree);
+            }
+        });
     }
 
     /**
@@ -286,14 +522,10 @@ export class FileTreeView {
 
         fileMap.forEach((file, path) => {
             const ext = file.name.split('.').pop().toLowerCase();
-            const supportedExtensions = ['urdf', 'xacro', 'xml', 'dae', 'stl', 'obj', 'collada', 'usd', 'usda', 'usdc'];
+            // Workspace Files: only show URDF
+            const supportedExtensions = ['urdf'];
 
             if (!supportedExtensions.includes(ext)) return;
-
-            // If XML file, check if it's a model file
-            if (ext === 'xml' && !this.isModelXML(file.name)) {
-                return;
-            }
 
             const parts = path.split('/').filter(p => p);
             let current = fileStructure;
@@ -391,12 +623,6 @@ export class FileTreeView {
      */
     renderFiles(files, container) {
         files.sort((a, b) => {
-            const modelExts = ['urdf', 'xacro', 'xml', 'usd', 'usda', 'usdc'];
-            const aIsModel = modelExts.includes(a.ext);
-            const bIsModel = modelExts.includes(b.ext);
-
-            if (aIsModel && !bIsModel) return -1;
-            if (!aIsModel && bIsModel) return 1;
             return a.name.localeCompare(b.name);
         });
 
@@ -408,8 +634,15 @@ export class FileTreeView {
                     elem.classList.remove('selected');
                 });
                 item.classList.add('selected');
-                this.onFileClick?.(fileInfo);
             });
+
+            item.addEventListener('dblclick', (e) => {
+                e.stopPropagation();
+                if (fileInfo.ext === 'urdf') {
+                    this.onFileClick?.(fileInfo);
+                }
+            });
+
             container.appendChild(item);
         });
     }
